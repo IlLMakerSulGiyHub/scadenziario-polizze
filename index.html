@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scadenziario polizze</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: un registro d'agenzia, ordinato e veloce da consultare
+   IDEA lo schedario dell'agenzia: cartelline con linguetta, la targa come etichetta
+   PICTURE la griglia di cartelline stessa, ognuna con targa disegnata e conto alla rovescia
+   COLOUR verde profondo #00463c in testata, bianco, lime #e6f5c8 per "in regola", ambra per "in scadenza", corallo #ff6f59 per "scaduta"
+   TYPE Inter Tight 700 + Inter
+   LAYOUT testata verde a tutta larghezza con ricerca e contatori; sotto la griglia di card; al telefono una colonna */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1714);--ink:light-dark(#10201c,#e8efe9);--mute:light-dark(#55645f,#9fb1aa);--line:light-dark(#d9e1dd,#24352f);--card:light-dark(#ffffff,#13211d);--soft:light-dark(#f2f6f3,#17271f);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--amber:#ffc94d;--blue:#1d4fbf}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.band{padding-block:clamp(22px,3.5vw,44px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:#fff}
+.top h1{font-size:clamp(32px,4.4vw,48px)}
+.toprow{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between}
+.sub{color:#cfe3da;margin:8px 0 0}
+.search{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.search input{flex:1 1 280px;height:54px;border-radius:12px;border:0;padding:0 18px;background:#fff;color:#10201c;font-size:18px}
+.btn{height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;white-space:nowrap}
+.btn{color:var(--ink)}
+.btn:hover{border-color:var(--mute)}
+.top .btn:not(.pri){background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.45)}
+.top .btn:not(.pri):hover{background:rgba(255,255,255,.22);border-color:#fff}
+.btn.pri{color:#0d2a24}
+.btn.pri{background:var(--lime);color:#0d2a24;border-color:var(--lime)}
+.top .btn.pri{height:54px;padding:0 22px}
+.btn.warn{color:#b3261e;border-color:color-mix(in srgb,var(--coral) 60%,transparent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{display:flex;align-items:baseline;gap:8px;padding:8px 14px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff;cursor:pointer;min-height:44px}
+.stat b{font:700 24px "Inter Tight",sans-serif}
+.stat.on{background:#fff;color:#0d2a24}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:20px}
+.pill{height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.brk{height:40px;border-radius:20px;border:1px solid var(--line);background:var(--card);padding:0 14px;max-width:100%}
+.brk.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filters .count{margin-left:auto;color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:22px 18px}
+.card{position:relative;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:4px 14px 14px 14px;padding:22px 18px 16px;margin-top:14px;display:flex;flex-direction:column;gap:12px;transition:transform .15s,border-color .15s}
+.card::before{content:"";position:absolute;left:-1px;top:-14px;width:46%;height:15px;background:inherit;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0}
+.card:hover{border-color:var(--mute);transform:translateY(-2px)}
+.card h3{font-size:22px}
+.meta{color:var(--mute);font-size:14px}
+.cfoot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px dashed var(--line);padding-top:12px;margin-top:auto}
+.date{font-weight:600;white-space:nowrap}
+.date small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;color:#10201c}
+.b-late{background:var(--coral)}
+.b-soon{background:var(--amber)}
+.b-ok{background:var(--lime)}
+.plate{display:inline-flex;align-items:stretch;border:2px solid #222;border-radius:5px;background:#fff;color:#111;font:700 17px/1 "Inter Tight",sans-serif;letter-spacing:.06em;overflow:hidden;width:max-content}
+.plate i{background:var(--blue);color:#fff;font:600 10px/1 Inter,sans-serif;font-style:normal;display:flex;align-items:end;padding:3px 4px}
+.plate span{padding:6px 9px}
+.plate.none{border-style:dashed;border-color:var(--line);background:transparent;color:var(--mute);font-weight:500;letter-spacing:0;font-size:14px}
+.plates{display:flex;gap:6px;flex-wrap:wrap}
+.ctop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.date.c{color:var(--mute)}
+.empty{padding:48px 20px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:14px}
+.note{color:var(--mute);font-size:13px;margin-top:22px}
+.back{background:none;border:0;color:#cfe3da;padding:0;height:44px;font-weight:600}
+.fhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:end}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:20px}
+.panel h2{font-size:22px;margin-bottom:14px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0}
+dt{color:var(--mute);font-size:14px}
+dd{margin:0;overflow-wrap:anywhere}
+.pol{border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:14px;background:var(--soft)}
+.polh{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.polh h3{font-size:20px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px}
+.pgrid div span{display:block;color:var(--mute);font-size:13px}
+.pgrid div b{font-weight:600;overflow-wrap:anywhere}
+.money{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.tot b{font:700 28px "Inter Tight",sans-serif}
+textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,30,25,.55)}
+dialog form{padding:22px}
+dialog h2{font-size:26px;margin-bottom:16px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.loginbox{max-width:440px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;gap:14px}
+.loginbox label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--mute)}
+.loginbox input{height:48px;border-radius:10px;border:1px solid var(--line);padding:0 14px;background:#fff;color:#10201c}
+.loginbox .btn.pri{height:50px}
+.loginbox .meta{margin:-6px 0 0}
+.lmsg{margin:0;min-height:1.2em;color:#b3261e;font-size:15px}.lmsg.ok{color:#0b6b3a}
+@media(prefers-color-scheme:dark){.lmsg{color:#ff9a8a}.lmsg.ok{color:#9be0a8}}
+.linkbtn{background:none;border:0;padding:6px;text-decoration:underline;color:var(--ink);font-size:15px}
+.fg label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.fg .w{grid-column:1/-1}
+.fg input,.fg select,.fg textarea{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)}
+.fg textarea{height:auto;padding:10px 12px;min-height:80px}
+.chk{flex-direction:row!important;align-items:center;gap:10px!important;color:var(--ink)!important}
+.chk input{width:22px;height:22px}
+.dact{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
+.err{color:#b3261e;font-size:14px;margin-top:10px;min-height:1em}
+.tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin:-6px 0 16px}
+.rwin{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.rlist{border-top:1px solid var(--line)}
+.rrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px 18px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.rrow b{font-weight:600}
+.rrow .meta{display:block}
+.rrow .acts{justify-content:flex-end}
+.sent{color:#1c6b3a;font-size:14px;font-weight:600}
+.todo{color:var(--mute);font-size:14px}
+.fg textarea.rmsg{min-height:200px;font-size:15px;line-height:1.5}
+.ch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ch a{display:inline-flex;align-items:center;text-decoration:none}
+.btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}
+.btn.dis{opacity:.45;pointer-events:none}
+@media(max-width:820px){.rrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rrow .acts{grid-column:1/-1;justify-content:flex-start}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.docs{margin-top:24px}
+.dhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--soft)}
+.drop.over{border-color:var(--green);background:color-mix(in srgb,var(--lime) 40%,var(--soft))}
+.drop select{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card)}
+.drop .chk{display:flex;align-items:center;gap:8px;font-size:15px}
+.drop .chk input{width:20px;height:20px}
+.filebtn{position:relative;overflow:hidden;display:inline-flex;align-items:center}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.upmsg{font-size:14px;color:var(--mute);width:100%}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:14px;margin-top:16px}
+.doc{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.thumb{display:block;aspect-ratio:4/3;background:var(--soft);border:0;padding:0;width:100%;cursor:pointer}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pdf{display:grid;place-items:center;height:100%;font:700 22px "Inter Tight",sans-serif;color:#b3261e}
+.pdf small{display:block;font:500 12px Inter,sans-serif;color:var(--mute)}
+.dmeta{padding:10px 12px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.dmeta b{font-weight:600;overflow-wrap:anywhere}
+.dmeta span{color:var(--mute);font-size:13px}
+.dmeta .row{display:flex;gap:6px;margin-top:6px}
+.dmeta .row a,.dmeta .row button{height:36px;padding:0 10px;font-size:14px;border-radius:8px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;color:inherit;text-decoration:none}
+#lb{width:min(1000px,calc(100vw - 24px))}
+#lb .lbin{padding:12px;display:flex;flex-direction:column;gap:10px}
+#lb img{max-width:100%;max-height:78vh;object-fit:contain;display:block;margin:0 auto;background:var(--soft)}
+.poldocs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:14px}
+.poldocs span{color:var(--mute)}
+.poldocs a{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit;text-decoration:none}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fg{grid-template-columns:minmax(0,1fr)}.filters .count{margin-left:0;width:100%}.top .btn.pri{flex:1 1 100%}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<header class="top band"><div class="wrap"><h1>Scadenziario polizze</h1><p class="sub">Caricamento dei clienti…</p></div></header>
+</div>
+
+<dialog id="lb"><div class="lbin"><div class="dhead"><b id="lbt"></b><div class="acts"><a class="btn" id="lba" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Apri originale</a><button class="btn" id="lbc">Chiudi</button></div></div><img id="lbi" alt=""></div></dialog>
+<dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RAMI=['RCA Auto','RCA Moto','RCA Autocarro','Casa','Vita','Infortuni','Salute','RC Professionale','Altro'];
+const FRAZ={Annuale:12,Semestrale:6,Trimestrale:3,Mensile:1};
+const LS='scadenziario-clienti';
+const blobUrls=new Map();const docUrl=id=>blobUrls.get(id)||(useSb?'data:,':'/_blob/'+encodeURIComponent(id));
+let idb=null,dl=null;const inClaude=!!window.claude;
+/* Database online (Supabase): la chiave pubblicabile è fatta per stare nella pagina, i dati sono protetti da login e regole di accesso */
+const SB_URL='https://ayfjqibqoxvdllmwlkhf.supabase.co',SB_KEY='sb_publishable_K6Pir3fnhzq8Sk6xRaIx7A_G7qYcFFX';
+const useSb=!inClaude&&!!SB_URL&&!/[?&]offline\b/.test(location.search);
+let sb=null,sbUser=null,authMode='in',pendingRender=false;
+let assets=null,upMsg='',db=null,clients=[],filter='tutte',broker='',query='',loaded=false,local=false,editing=null;
+
+const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const pd=s=>{if(!s)return null;const[y,m,d]=s.split('-').map(Number);return y?new Date(y,m-1,d):null};
+const fd=s=>{const d=pd(s);return d?d.toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'numeric'}):'—'};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const days=s=>{const d=pd(s);return d?Math.round((d-today())/864e5):null};
+const eur=n=>(Number(n)||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const norm=s=>String(s||'').toUpperCase().replace(/[\s.\-]/g,'');
+const uid=()=>db?db.collection('clienti').doc().id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const fullName=c=>`${c.cognome||''} ${c.nome||''}`.trim()||'Senza nome';
+
+function status(n){if(n==null)return['ok','Nessuna scadenza'];if(n<0)return['late',`Scaduta da ${-n} ${-n===1?'giorno':'giorni'}`];if(n===0)return['late','Scade oggi'];if(n<=30)return['soon',`Tra ${n} ${n===1?'giorno':'giorni'}`];return['ok',`Tra ${n} giorni`]}
+function next(c){const p=(c.polizze||[]).filter(p=>p.scadenza).sort((a,b)=>a.scadenza.localeCompare(b.scadenza));return p[0]||null}
+function bucket(c){const n=next(c);const d=n?days(n.scadenza):null;if(d==null)return'ok';if(d<=0)return'late';if(d<=30)return'soon';if(d<=60)return'60';return'ok'}
+const addM=(s,m)=>{const d=pd(s);return d?iso(new Date(d.getFullYear(),d.getMonth()+m,d.getDate())):''};
+const contr=p=>p.scadenzaContratto||(p.decorrenza?addM(p.decorrenza,12):p.scadenza)||'';
+const brokers=()=>[...new Set(clients.flatMap(c=>(c.polizze||[]).map(p=>(p.broker||'').trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));
+const plate=t=>t?`<span class="plate"><i>I</i><span>${esc(norm(t))}</span></span>`:'';
+
+function matches(c){if(!query)return true;const q=query.toLowerCase(),qn=norm(query);
+  const hay=[...(c.polizze||[]).map(p=>p.broker),c.nome,c.cognome,`${c.nome} ${c.cognome}`,`${c.cognome} ${c.nome}`,c.cf].join(' ').toLowerCase();
+  return hay.includes(q)||(c.polizze||[]).some(p=>norm(p.targa).includes(qn)&&qn.length>1)||norm(c.cf).includes(qn)&&qn.length>3}
+
+function list(){
+  const bl=brokers();if(broker&&broker!=='-'&&!bl.includes(broker))broker='';
+  const all=clients.filter(c=>matches(c)&&(!broker||(c.polizze||[]).some(p=>(p.broker||'').trim()===(broker==='-'?'':broker))));
+  const cnt={late:0,soon:0,'60':0};all.forEach(c=>{const b=bucket(c);if(b==='late')cnt.late++;else if(b==='soon')cnt.soon++;if(b==='soon'||b==='60')cnt['60']++});
+  let shown=all.filter(c=>{const b=bucket(c);return filter==='tutte'||filter==='late'&&b==='late'||filter==='soon'&&b==='soon'||filter==='60'&&(b==='soon'||b==='60')||filter==='ok'&&b==='ok'});
+  shown.sort((a,b)=>{const x=next(a)?.scadenza||'9999',y=next(b)?.scadenza||'9999';return x.localeCompare(y)||fullName(a).localeCompare(fullName(b))});
+  const F=[['tutte','Tutte'],['late','Scadute'],['soon','Entro 30 giorni'],['60','Entro 60 giorni'],['ok','In regola']];
+  $('#app').innerHTML=`
+  <header class="top band"><div class="wrap">
+    <div class="toprow"><div><h1>Scadenziario polizze</h1><p class="sub">${clients.length} clienti in archivio · oggi ${today().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</p></div>
+    <div class="stats"><button class="stat ${filter==='late'?'on':''}" data-f="late"><b>${cnt.late}</b> scadute</button><button class="stat ${filter==='soon'?'on':''}" data-f="soon"><b>${cnt.soon}</b> entro 30 gg</button><button class="stat" id="gorem"><b>${remRows(30).filter(r=>!r.sent).length}</b> da avvisare</button></div></div>
+    <div class="search"><input id="q" type="search" placeholder="Cerca per nome, cognome o targa" value="${esc(query)}" autocomplete="off" aria-label="Cerca per nome o targa"><button class="btn pri" id="add">+ Nuovo cliente</button></div>
+  </div></header>
+  <main class="band"><div class="wrap">
+    <div class="tools"><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
+    <div class="filters">${F.map(([k,l])=>`<button class="pill ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')}<select id="brk" class="brk ${broker?'on':''}" aria-label="Filtra per broker"><option value="">Tutti i broker</option>${bl.map(b=>`<option value="${esc(b)}" ${b===broker?'selected':''}>${esc(b)}</option>`).join('')}<option value="-" ${broker==='-'?'selected':''}>Senza broker (diretto)</option></select><span class="count">${shown.length} ${shown.length===1?'cliente':'clienti'}, ordinati per scadenza</span></div>
+    ${shown.length?`<div class="grid">${shown.map(card).join('')}</div>`:`<div class="empty">${clients.length?'Nessun cliente corrisponde alla ricerca.':(loaded?'Archivio vuoto: aggiungi il primo cliente con “+ Nuovo cliente”.':'Caricamento…')}</div>`}
+    <p class="note">${sbUser?`Collegato come ${esc(sbUser.email)} · i dati sono salvati online e si aggiornano su tutti i dispositivi. `:''}${local?(idb?'Versione offline: i dati restano in questo browser, su questo computer. Esporta in Excel di tanto in tanto per averne una copia. ':'Salvataggio non disponibile in questa vista: le modifiche si perdono chiudendo la pagina. '):''}${clients.some(c=>String(c.id).startsWith('demo'))?'I clienti precaricati sono dati di esempio: puoi modificarli o eliminarli.':''}</p>
+  </div></main>`;
+  $('#ximp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importXlsx(f)});
+  $('#brk').addEventListener('change',e=>{broker=e.target.value;list()});
+  const q=$('#q');q.addEventListener('input',e=>{query=e.target.value;const pos=e.target.selectionStart;list();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)});
+}
+function card(c){const n=next(c);const d=n?days(n.scadenza):null;const[s,l]=status(d);const pl=(c.polizze||[]).map(p=>p.targa).filter(Boolean);const more=(c.polizze||[]).length-1;
+  return `<button class="card" data-open="${esc(c.id)}">
+    <div class="ctop"><div class="plates">${pl.length?pl.slice(0,2).map(plate).join(''):'<span class="plate none"><span>Nessun veicolo</span></span>'}</div><span class="badge b-${s}">${l}</span></div>
+    <div><h3>${esc(fullName(c))}</h3><div class="meta">${n?esc(n.ramo||'Polizza')+(n.compagnia?' · '+esc(n.compagnia):''):'Nessuna polizza'}${more>0?` · +${more} ${more===1?'altra':'altre'}`:''}</div>${n&&n.broker?`<div class="meta">Broker: ${esc(n.broker)}</div>`:''}</div>
+    <div class="cfoot"><div class="date"><small>${n&&(n.frazionamento||'Annuale')!=='Annuale'?'Rata '+esc(n.frazionamento.toLowerCase()):'Scadenza rata'}</small>${n?fd(n.scadenza):'—'}</div><div class="date c"><small>Scadenza contratto</small>${n?fd(contr(n)):'—'}</div></div>
+  </button>`}
+
+function folder(c){
+  const pol=[...(c.polizze||[])].sort((a,b)=>(a.scadenza||'').localeCompare(b.scadenza||''));
+  const annuo=pol.reduce((s,p)=>s+(Number(p.premio)||0)*(12/(FRAZ[p.frazionamento]||12)),0);
+  const row=(k,v)=>`<dt>${k}</dt><dd>${v?esc(v):'—'}</dd>`;
+  $('#app').innerHTML=`
+  <header class="top band"><div class="wrap">
+    <button class="back" id="back">← Tutti i clienti</button>
+    <div class="fhead"><div><h1>${esc(fullName(c))}</h1><p class="sub">${pol.length} ${pol.length===1?'polizza':'polizze'}${c.telefono?' · '+esc(c.telefono):''}</p></div>
+    <div class="acts"><button class="btn pri" id="addpol">+ Polizza</button>${assets?`<span class="btn filebtn">+ Carica documento<input id="docfile2" type="file" multiple accept="image/*,application/pdf" aria-label="Carica documento"></span>`:`<button class="btn" id="nodocs">+ Carica documento</button>`}<button class="btn" id="godocs">Documenti (${(c.documenti||[]).length})</button><button class="btn" id="editc">Modifica dati</button></div></div>
+  </div></header>
+  <main class="band"><div class="wrap cols">
+    <section>
+      <div class="panel"><h2>Anagrafica</h2><dl>
+        ${row('Cognome',c.cognome)}${row('Nome',c.nome)}${row('Codice fiscale',c.cf)}${row('Nato il',c.nascita?fd(c.nascita):'')}${row('Telefono',c.telefono)}${row('Email',c.email)}${row('Indirizzo',c.indirizzo)}${row('Patente',c.patente)}
+      </dl></div>
+      <div class="panel" style="margin-top:18px"><h2>Note</h2><textarea id="note" placeholder="Appunti sul cliente, preferenze di contatto…">${esc(c.note)}</textarea><div class="acts" style="margin-top:10px"><button class="btn" id="savenote">Salva note</button><button class="btn warn" id="delc" style="margin-left:auto">Elimina cliente</button></div></div>
+    </section>
+    <section class="panel"><h2>Polizze</h2>
+      ${pol.length?pol.map(p=>{const d=days(p.scadenza);const[s,l]=status(d);return `<article class="pol">
+        <div class="polh"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3>${esc(p.ramo||'Polizza')}</h3>${plate(p.targa)}</div><span class="badge b-${s}">${l}</span></div>
+        <div class="pgrid">
+          <div><span>Compagnia</span><b>${esc(p.compagnia||'—')}</b></div>
+          <div><span>Broker</span><b>${esc(p.broker||'Diretto')}</b></div>
+          <div><span>N. polizza</span><b>${esc(p.numero||'—')}</b></div>
+          <div><span>Veicolo / bene</span><b>${esc(p.veicolo||'—')}</b></div>
+          <div><span>Decorrenza</span><b>${fd(p.decorrenza)}</b></div>
+          <div><span>Scadenza rata</span><b>${fd(p.scadenza)}</b></div>
+          <div><span>Scadenza contratto</span><b>${fd(contr(p))}</b></div>
+          <div><span>Frazionamento</span><b>${esc(p.frazionamento||'Annuale')}</b></div>
+          <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b></div>
+          <div><span>Incasso</span><b>${p.incassata?'Incassata':'Da incassare'}</b></div>
+          ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
+        </div>
+        ${(()=>{const pd2=(c.documenti||[]).filter(d=>d.pol===p.id);return pd2.length?`<div class="poldocs"><span>Documenti</span>${pd2.map(d=>`<a href="${docUrl(d.id)}" target="_blank" rel="noopener">${esc(d.cat||'Documento')}${String(d.ct).includes('pdf')?' (PDF)':''}</a>`).join('')}</div>`:''})()}
+        <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
+      </article>`}).join(''):'<div class="empty">Nessuna polizza. Aggiungila con “+ Polizza”.</div>'}
+      <div class="tot"><span>Premi annui totali</span><b class="money">${eur(annuo)}</b></div>
+    </section>
+  </div><div class="wrap">${docsPanel(c)}</div></main>`;
+}
+
+const CAT=['Polizza firmata','Carta d\'identità','Patente','Codice fiscale','Libretto di circolazione','Quietanza','Attestato di rischio','Denuncia sinistro','Altro'];
+const kb=n=>n>1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+function docsPanel(c){const d=[...(c.documenti||[])].sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  return `<section class="panel docs" id="docs"><div class="dhead"><h2 style="margin:0">Documenti e scansioni</h2><span class="meta">${d.length} ${d.length===1?'file':'file'}</span></div>
+  ${assets?`<div class="drop" id="drop"><select id="doccat" aria-label="Tipo di documento">${CAT.map(x=>`<option>${esc(x)}</option>`).join('')}</select>
+    <span class="btn pri filebtn">Carica file o foto<input id="docfile" type="file" multiple accept="image/*,application/pdf"></span>
+    <label class="chk"><input id="docmerge" type="checkbox" checked> Unisci le foto in un unico PDF</label>
+    <span class="upmsg" id="upmsg">${esc(upMsg||'PDF, JPG o PNG, fino a 20 MB. Puoi anche trascinare i file qui. Dal telefono puoi fotografare il documento cartaceo: le pagine fotografate insieme diventano un solo PDF.')}</span></div>`
+  :`<p class="meta">Il caricamento non è disponibile in questa vista: serve il permesso di modifica sulla pagina o la versione offline.</p>`}
+  ${d.length?`<div class="dgrid">${d.map(x=>{const img=String(x.ct||'').startsWith('image/');const u=docUrl(x.id);return `<div class="doc">
+    ${img?`<button class="thumb" data-view="${esc(x.id)}" aria-label="Anteprima ${esc(x.nome)}"><img src="${u}" alt="" loading="lazy"></button>`:`<a class="thumb" href="${u}" target="_blank" rel="noopener"><span class="pdf"><span>PDF<small>${x.pagine?esc(x.pagine)+' pagine':'documento'}</small></span></span></a>`}
+    <div class="dmeta"><b>${esc(x.cat||'Documento')}</b><span>${esc(x.nome)}</span>${(()=>{const pp=(c.polizze||[]).find(q=>q.id===x.pol);return pp?`<span>Polizza ${esc(pp.ramo)}${pp.targa?' '+esc(pp.targa):''}</span>`:''})()}<span>${fd(x.data)} · ${kb(x.size||0)}</span>
+    <div class="row"><a href="${u}" target="_blank" rel="noopener">Apri</a>${assets?`<button data-deld="${esc(x.id)}">Elimina</button>`:''}</div></div></div>`}).join('')}</div>`:'<div class="empty" style="margin-top:16px">Nessun documento caricato.</div>'}
+  </section>`}
+function setUp(m){upMsg=m;const e=$('#upmsg');if(e)e.textContent=m}
+async function shrink(f){const bm=await createImageBitmap(f);const k=Math.min(1,2200/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);
+  const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(bm,0,0,cv.width,cv.height);
+  const blob=await new Promise((r,j)=>cv.toBlob(b=>b?r(b):j(new Error('jpeg')),'image/jpeg',.85));return {blob,cv,w:cv.width,h:cv.height}}
+function loadPdfLib(){return window.jspdf?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
+async function toPdf(imgs){await loadPdfLib();let pdf=null;
+  for(let i=0;i<imgs.length;i++){setUp(`Preparo il PDF: pagina ${i+1} di ${imgs.length}…`);const r=await shrink(imgs[i]);const W=595,H=Math.round(595*r.h/r.w);
+    if(!pdf)pdf=new window.jspdf.jsPDF({unit:'pt',format:[W,H],orientation:H>=W?'p':'l'});else pdf.addPage([W,H],H>=W?'p':'l');
+    pdf.addImage(r.cv.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)}
+  return pdf.output('blob')}
+async function uploadFiles(cid,files,o={}){if(!assets||!files.length)return;
+  const cat=o.cat||$('#doccat')?.value||'Altro',merge=o.merge??$('#docmerge')?.checked??true,pol=o.pol;const stamp=iso(today());
+  const imgs=files.filter(f=>f.type.startsWith('image/')),pdfs=files.filter(f=>f.type==='application/pdf'),bad=files.length-imgs.length-pdfs.length;
+  const jobs=[];
+  try{
+    if(merge&&imgs.length>1)jobs.push({blob:await toPdf(imgs),type:'application/pdf',nome:`${cat} (scansione ${stamp.split('-').reverse().join('-')}).pdf`,pagine:imgs.length});
+    else for(const f of imgs){let b=f,t=f.type;if(f.size>1.5e6||!/^image\/(png|jpeg|gif|webp)$/.test(f.type)){try{b=(await shrink(f)).blob;t='image/jpeg'}catch{}}jobs.push({blob:b,type:t,nome:f.name||'foto.jpg'})}
+  }catch{setUp('Non sono riuscito a preparare le immagini. Riprova senza "Unisci in PDF".');return}
+  pdfs.forEach(f=>jobs.push({blob:f,type:'application/pdf',nome:f.name}));
+  const added=[];
+  for(let i=0;i<jobs.length;i++){const j=jobs[i];setUp(`Caricamento ${i+1} di ${jobs.length}: ${j.nome}…`);
+    try{const r=await assets.upload(j.blob,{type:j.type});added.push({id:r.id,nome:j.nome,cat,ct:r.contentType,size:r.sizeBytes,data:stamp,...(j.pagine?{pagine:j.pagine}:{}),...(pol?{pol}:{})})}
+    catch(e){const m={too_large:'il file supera 20 MB',unsupported_type:'formato non supportato',quota_or_state:'spazio esaurito',rate_limited:'troppi caricamenti, riprova tra poco'}[e?.code]||'caricamento non riuscito';setUp(`${j.nome}: ${m}.`);toast(`${j.nome}: ${m}`)}}
+  const c=clients.find(x=>x.id===cid);
+  if(added.length&&c){const ok=await save({...c,documenti:[...(c.documenti||[]),...added]});if(ok)toast(added.length===1?'Documento caricato':added.length+' documenti caricati');setUp(ok?`${added.length===1?'1 documento caricato':added.length+' documenti caricati'}${bad?` · ${bad} file ignorati (solo PDF e immagini)`:''}.`:'Salvataggio non riuscito.')}
+  else if(bad&&!added.length)setUp('Formato non supportato: carica PDF o immagini.')}
+function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.addEventListener('change',()=>{const f=[...i.files];i.value='';uploadFiles(c.id,f,{cat:'Polizza firmata',merge:true,pol:i.dataset.pol})}));
+  const i2=$('#docfile2');if(i2)i2.addEventListener('change',()=>{const f=[...i2.files];i2.value='';$('#docs')?.scrollIntoView({behavior:'smooth'});uploadFiles(c.id,f)});
+  const inp=$('#docfile'),dr=$('#drop');if(!inp)return;
+  inp.addEventListener('change',()=>{const f=[...inp.files];inp.value='';uploadFiles(c.id,f)});
+  dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('over')});dr.addEventListener('dragleave',()=>dr.classList.remove('over'));
+  dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');uploadFiles(c.id,[...e.dataTransfer.files])})}
+let remWin=30,remAll=false,firma='';
+const rkey=(c,p)=>c.id+'|'+p.id;
+function remRows(win){const out=[];for(const c of clients)for(const p of c.polizze||[]){const d=days(p.scadenza);if(d==null||d>win||d<-30)continue;const sent=p.promemoria&&p.promemoria.scad===p.scadenza?p.promemoria:null;out.push({c,p,d,sent})}
+  return out.sort((a,b)=>a.p.scadenza.localeCompare(b.p.scadenza))}
+const dmy=s=>{const d=pd(s);return d?d.toLocaleDateString('it-IT'):''};
+function phoneIntl(t){let n=String(t||'').replace(/[^\d+]/g,'');if(n.startsWith('+'))return n.slice(1);if(n.startsWith('00'))return n.slice(2);if(n.length>=9&&n.length<=10&&/^[03]/.test(n))return '39'+n;return n}
+function remText(c,p,prem){const d=days(p.scadenza);const rata=(p.frazionamento||'Annuale')!=='Annuale'&&p.scadenza!==contr(p);
+  const what=`${rata?`la rata ${p.frazionamento.toLowerCase()} della sua polizza`:'la sua polizza'} ${p.ramo||''}${p.compagnia?' '+p.compagnia:''}${p.numero?' n. '+p.numero:''}${p.targa?`, veicolo targato ${p.targa}`:''}`;
+  let t=`Gentile ${c.nome||''} ${c.cognome||''},\nle ricordiamo che ${what} ${d<0?'è scaduta il':'scade il'} ${dmy(p.scadenza)}.`;
+  if(prem&&p.premio)t+=`\nImporto da versare: ${eur(p.premio)}.`;
+  if(/^RCA/.test(p.ramo||'')&&d>=-15)t+=`\nLa copertura RCA resta valida fino al 15° giorno successivo alla scadenza: la invitiamo a rinnovare entro quella data.`;
+  t+=`\nPer il rinnovo può contattarci o rispondere a questo messaggio.\nCordiali saluti${firma?'\n'+firma:''}`;return t}
+function reminders(){const rows=remRows(remWin).filter(r=>remAll||!r.sent);const tot=remRows(remWin);
+  $('#app').innerHTML=`<header class="top band"><div class="wrap"><button class="back" id="back">← Tutti i clienti</button>
+    <div class="fhead"><div><h1>Promemoria scadenze</h1><p class="sub">${tot.filter(r=>!r.sent).length} da avvisare · ${tot.filter(r=>r.sent).length} già avvisati, nei prossimi ${remWin} giorni e scaduti da meno di 30</p></div></div></div></header>
+  <main class="band"><div class="wrap">
+    <div class="rwin">${[15,30,60].map(n=>`<button class="pill ${remWin===n?'on':''}" data-win="${n}">Entro ${n} giorni</button>`).join('')}<button class="pill ${remAll?'on':''}" id="remall">${remAll?'Nascondi già avvisati':'Mostra anche già avvisati'}</button></div>
+    ${rows.length?`<div class="rlist">${rows.map(({c,p,d,sent})=>{const[s,l]=status(d);return `<div class="rrow">
+      <div><b>${esc(fullName(c))}</b><span class="meta">${esc(c.telefono||'nessun telefono')}${c.email?' · '+esc(c.email):''}</span></div>
+      <div><b>${esc(p.ramo||'Polizza')}</b> ${plate(p.targa)}<span class="meta">${esc(p.compagnia||'')}${p.broker?' · '+esc(p.broker):''}</span></div>
+      <div><b>${fd(p.scadenza)}</b><span class="meta"><span class="badge b-${s}">${l}</span></span></div>
+      <div class="acts">${sent?`<span class="sent">Avvisato il ${fd(sent.data)}${sent.canale?' · '+esc(sent.canale):''}</span>`:'<span class="todo">Da avvisare</span>'}
+        <button class="btn pri" data-rem="${esc(rkey(c,p))}">Prepara messaggio</button>${sent?`<button class="btn" data-unsent="${esc(rkey(c,p))}">Annulla</button>`:''}</div></div>`}).join('')}</div>`
+    :`<div class="empty">${tot.length?'Tutti i clienti in scadenza sono già stati avvisati.':'Nessuna scadenza in questo periodo.'}</div>`}
+    <p class="note">Il messaggio si apre già scritto in WhatsApp o nella tua email: l'invio lo confermi tu. Poi segna il cliente come avvisato.</p>
+  </div></main>`}
+function remForm(c,p){editing={kind:'r',c,p};const ph=phoneIntl(c.telefono);
+  frm.innerHTML=`<h2>Promemoria a ${esc(fullName(c))}</h2>
+  <p class="meta" style="margin:-8px 0 14px">${esc(p.ramo||'Polizza')}${p.targa?' · '+esc(p.targa):''} · scadenza ${fd(p.scadenza)}</p>
+  <div class="fg"><label class="w">Firma dell'agenzia<input id="f-firma" value="${esc(firma)}" placeholder="Es. Agenzia Rossi Assicurazioni · 081 555 0100"></label>
+  <label class="chk w"><input id="f-prem" type="checkbox"> Indica l'importo del premio nel messaggio</label>
+  <label class="w">Messaggio<textarea id="f-msg" class="rmsg"></textarea></label></div>
+  <div class="ch"><a class="btn wa ${ph?'':'dis'}" id="ch-wa" target="_blank" rel="noopener">WhatsApp${ph?'':' (manca il numero)'}</a>
+    <a class="btn ${c.email?'':'dis'}" id="ch-mail" target="_blank" rel="noopener">Email${c.email?'':' (manca l\'indirizzo)'}</a>
+    <button class="btn" type="button" id="ch-copy">Copia testo</button></div>
+  <p class="meta" style="margin:10px 0 0">${c.telefono?'Telefono '+esc(c.telefono):''}${c.email?(c.telefono?' · ':'')+'Email '+esc(c.email):''}</p>
+  <div class="err" id="err"></div>
+  <div class="dact"><button class="btn" type="button" data-close>Chiudi</button><button class="btn pri" value="ok">Segna come avvisato</button></div>`;
+  const upd=(regen)=>{if(regen)$('#f-msg').value=remText(c,p,$('#f-prem').checked);const m=$('#f-msg').value;
+    $('#ch-wa').href=`https://wa.me/${ph}?text=${encodeURIComponent(m)}`;$('#ch-mail').href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent('Promemoria scadenza polizza '+(p.ramo||'')+(p.targa?' '+p.targa:''))}&body=${encodeURIComponent(m)}`};
+  upd(true);
+  $('#f-prem').addEventListener('change',()=>upd(true));$('#f-msg').addEventListener('input',()=>upd(false));
+  $('#f-firma').addEventListener('change',e=>{firma=e.target.value.trim();upd(true);saveFirma()});
+  $('#ch-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#f-msg').value);$('#ch-copy').textContent='Copiato'}catch{$('#f-msg').select();$('#err').textContent='Copia non consentita: il testo è selezionato, usa Ctrl+C.'}});
+  for(const id of ['ch-wa','ch-mail'])$('#'+id).addEventListener('click',()=>{editing.canale=id==='ch-wa'?'WhatsApp':'Email'});
+  dlg.showModal()}
+async function saveFirma(){if(sb){const {error}=await sb.from('impostazioni').upsert({chiave:'firma',valore:firma});if(error)toast('Firma non salvata')}else if(db){try{await db.doc('impostazioni/agenzia').set({firma})}catch{}}else if(idb){try{await idbOp('kv','readwrite',st=>st.put(firma,'firma'))}catch{}}}
+async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
+  return save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,promemoria:val}:x)})}
+/* ---- Excel ---- */
+function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
+const serial=s=>{const d=pd(s);return d?(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5:''};
+const HC=['ID cliente','Cognome','Nome','Codice fiscale','Data di nascita','Telefono','Email','Indirizzo','Patente','Note'];
+const HP=['ID cliente','Cliente','ID polizza','Ramo','Targa','Compagnia','Broker','N. polizza','Veicolo / bene','Decorrenza','Scadenza rata','Scadenza contratto','Frazionamento','Premio rata','Garanzie','Incassata','Promemoria inviato il'];
+function sheet(head,rows,dateCols){const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
+  rows.forEach((r,i)=>dateCols.forEach(ci=>{const a=XLSX.utils.encode_cell({r:i+1,c:ci});if(ws[a]&&typeof ws[a].v==='number'){ws[a].t='n';ws[a].z='dd/mm/yyyy'}}));
+  ws['!cols']=head.map(h=>({wch:Math.max(12,h.length+2)}));return ws}
+async function exportXlsx(){try{await loadXlsx()}catch{toast('Serve la connessione a internet per creare il file Excel');return}
+  const wb=XLSX.utils.book_new();const cs=[...clients].sort((a,b)=>fullName(a).localeCompare(fullName(b)));
+  XLSX.utils.book_append_sheet(wb,sheet(HC,cs.map(c=>[c.id,c.cognome||'',c.nome||'',c.cf||'',serial(c.nascita),c.telefono||'',c.email||'',c.indirizzo||'',c.patente||'',c.note||'']),[4]),'Clienti');
+  XLSX.utils.book_append_sheet(wb,sheet(HP,cs.flatMap(c=>(c.polizze||[]).map(p=>[c.id,fullName(c),p.id,p.ramo||'',p.targa||'',p.compagnia||'',p.broker||'',p.numero||'',p.veicolo||'',serial(p.decorrenza),serial(p.scadenza),serial(contr(p)),p.frazionamento||'Annuale',Number(p.premio)||0,p.garanzie||'',p.incassata?'Sì':'No',p.promemoria&&p.promemoria.scad===p.scadenza?serial(p.promemoria.data):''])),[9,10,11,16]),'Polizze');
+  XLSX.utils.book_append_sheet(wb,sheet(['Cliente','Tipo','Nome file','Caricato il'],cs.flatMap(c=>(c.documenti||[]).map(d=>[fullName(c),d.cat||'',d.nome||'',serial(d.data)])),[3]),'Documenti');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const name=`Scadenziario ${iso(today())}.xlsx`;
+  if(dl){try{await dl.save({filename:name,data:blob});toast('File Excel salvato')}catch(e){if(e?.code!=='declined')toast('Salvataggio del file non riuscito')}return}
+  if(inClaude){toast('Il download non è disponibile in questa vista');return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('File Excel scaricato')}
+const nk=h=>String(h).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const ALIAS={idcliente:'cid',cognome:'cognome',nome:'nome',codicefiscale:'cf',cf:'cf',datadinascita:'nascita',natoil:'nascita',nascita:'nascita',telefono:'telefono',cellulare:'telefono',tel:'telefono',email:'email',mail:'email',indirizzo:'indirizzo',patente:'patente',note:'note',
+  idpolizza:'pid',ramo:'ramo',tipopolizza:'ramo',tipo:'ramo',targa:'targa',compagnia:'compagnia',broker:'broker',npolizza:'numero',numeropolizza:'numero',numero:'numero',veicolobene:'veicolo',veicolo:'veicolo',beneassicurato:'veicolo',decorrenza:'decorrenza',scadenzarata:'scadenza',scadenza:'scadenza',scadenzacontratto:'scadenzaContratto',frazionamento:'frazionamento',premiorata:'premio',premio:'premio',garanzie:'garanzie',incassata:'incassata',cliente:'cliente'};
+function xDate(v){if(v===''||v==null)return '';if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
+  const t=String(v).trim();let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m=t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}return ''}
+function rowsOf(ws){return XLSX.utils.sheet_to_json(ws,{raw:true,defval:''}).map(r=>{const o={};for(const k in r){const f=ALIAS[nk(k)];if(f&&o[f]==null)o[f]=r[k]}return o})}
+const str=v=>String(v??'').trim();
+function pickC(o){const c={};for(const f of ['cognome','nome','telefono','email','indirizzo','patente','note'])if(str(o[f]))c[f]=str(o[f]);if(str(o.cf))c.cf=norm(o.cf);if(xDate(o.nascita))c.nascita=xDate(o.nascita);
+  if(!c.cognome&&!c.nome&&str(o.cliente)){const w=str(o.cliente).split(/\s+/);c.cognome=w.shift();c.nome=w.join(' ')}return c}
+function pickP(o){const p={};for(const f of ['ramo','compagnia','broker','numero','veicolo','garanzie','frazionamento'])if(str(o[f]))p[f]=str(o[f]);if(str(o.targa))p.targa=norm(o.targa);
+  for(const f of ['decorrenza','scadenza','scadenzaContratto'])if(xDate(o[f]))p[f]=xDate(o[f]);
+  if(str(o.premio)!==''){const n=typeof o.premio==='number'?o.premio:Number(str(o.premio).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.'));if(!isNaN(n))p.premio=n}
+  if(str(o.incassata))p.incassata=/^(s|si|sì|x|1|true|incassat)/i.test(str(o.incassata));
+  if(p.frazionamento){const f=Object.keys(FRAZ).find(k=>k.toLowerCase()===p.frazionamento.toLowerCase());p.frazionamento=f||'Annuale'}
+  if(p.ramo&&!RAMI.includes(p.ramo)){const r=RAMI.find(k=>k.toLowerCase()===p.ramo.toLowerCase());if(r)p.ramo=r}return p}
+const ckey=c=>c.cf?'cf:'+c.cf:'n:'+nk((c.cognome||'')+(c.nome||''));
+async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la connessione a internet per leggere il file Excel');return}
+  let wb;try{wb=XLSX.read(await file.arrayBuffer(),{type:'array'})}catch{toast('File non leggibile: usa un file .xlsx o .csv');return}
+  const sh=n=>{const k=wb.SheetNames.find(x=>nk(x)===n);return k?wb.Sheets[k]:null};
+  const inc=[];// {c, pols:[], cid}
+  if(sh('clienti')){const pr=sh('polizze')?rowsOf(sh('polizze')):[];
+    for(const o of rowsOf(sh('clienti'))){const c=pickC(o);if(!c.cognome&&!c.nome)continue;inc.push({c,cid:str(o.cid),pols:pr.filter(x=>str(x.cid)&&str(x.cid)===str(o.cid)).map(x=>({p:pickP(x),pid:str(x.pid)}))})}}
+  else{const m=new Map();for(const o of rowsOf(wb.Sheets[wb.SheetNames[0]])){const c=pickC(o);if(!c.cognome&&!c.nome)continue;const k=str(o.cid)||ckey(c);
+      if(!m.has(k))m.set(k,{c,cid:str(o.cid),pols:[]});else Object.assign(m.get(k).c,c);const p=pickP(o);if(p.scadenza||p.targa||p.numero||p.compagnia)m.get(k).pols.push({p,pid:str(o.pid)})}
+    inc.push(...m.values())}
+  if(!inc.length){toast('Nessun cliente trovato: servono almeno le colonne Cognome e Nome');return}
+  const out=[];let nc=0,uc=0,np=0,up=0;
+  for(const r of inc){const nn=nk((r.c.cognome||'')+(r.c.nome||''));let ex=clients.find(x=>r.cid&&x.id===r.cid)||(r.c.cf&&clients.find(x=>x.cf===r.c.cf))||clients.find(x=>nk((x.cognome||'')+(x.nome||''))===nn&&(!r.c.cf||!x.cf));
+    const base=ex?JSON.parse(JSON.stringify(ex)):{id:uid(),polizze:[],note:''};ex?uc++:nc++;Object.assign(base,r.c);
+    for(const {p,pid} of r.pols){let ep=base.polizze.find(x=>pid&&x.id===pid)||base.polizze.find(x=>p.numero&&x.numero===p.numero)||base.polizze.find(x=>p.targa&&x.targa===p.targa&&(x.ramo||'')===(p.ramo||x.ramo||''));
+      if(ep){Object.assign(ep,p);up++}else{base.polizze.push({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ramo:'RCA Auto',frazionamento:'Annuale',premio:0,incassata:false,...p});np++}}
+    out.push(base)}
+  editing={kind:'x',fn:async()=>{let i=0;for(const c of out){i++;if(i%10===0)toast(`Importazione ${i} di ${out.length}…`);if(!await save(c,true))break}render();toast(`Importati ${out.length} clienti`)}};
+  frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li></ul><p class="meta">I clienti già presenti si riconoscono da ID, codice fiscale o nome e cognome. Documenti e note esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
+function render(){pendingRender=false;if(useSb&&!sbUser){if(sb)loginView();return}
+  if(location.hash==='#promemoria'){upMsg='';reminders();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
+/* ridisegna solo se l'utente non sta scrivendo o non ha una finestra aperta */
+function softRender(){const a=document.activeElement;if(document.querySelector('dialog[open]')||a&&a.matches('input,textarea,select')&&a.id!=='q'){pendingRender=true;return}render()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)softRender()},300));
+function open(id){location.hash='c-'+id;window.scrollTo(0,0)}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+const cur=()=>clients.find(x=>'#c-'+x.id===location.hash);
+
+async function save(c,quiet){const body=JSON.parse(JSON.stringify(c));delete body.id;
+  const i=clients.findIndex(x=>x.id===c.id);if(i<0)clients.push(c);else clients[i]=c;
+  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error){toast(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}}
+  else if(db){try{await db.collection('clienti').doc(c.id).set(body)}catch(e){toast(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito');return false}}
+  else if(idb){try{await idbOp('clienti','readwrite',st=>st.put(JSON.parse(JSON.stringify(c))))}catch{toast('Salvataggio non riuscito');return false}}
+  if(!quiet)render();return true}
+async function remove(id,quiet){const old=clients.find(x=>x.id===id);clients=clients.filter(x=>x.id!==id);
+  if(sb){const {error}=await sb.from('clienti').delete().eq('id',id);if(error)toast('Eliminazione non riuscita');else{const f=(old?.documenti||[]).map(d=>d.id);if(f.length)sb.storage.from('documenti').remove(f).catch(()=>{})}}
+  else if(db){try{await db.collection('clienti').doc(id).delete()}catch{toast('Eliminazione non riuscita')}}else if(idb){try{await idbOp('clienti','readwrite',st=>st.delete(id))}catch{}}if(!quiet){location.hash='';render()}}
+
+/* ---- dialoghi ---- */
+const dlg=$('#dlg'),frm=$('#frm');
+const inp=(n,l,v,t='text',w)=>`<label class="${w?'w':''}">${l}<input id="f-${n}" name="${n}" type="${t}" value="${esc(v)}"${t==='number'?' step="0.01" min="0" inputmode="decimal"':''}></label>`;
+function clientForm(c){editing={kind:'c',c};c=c||{};frm.innerHTML=`<h2>${c.id?'Modifica cliente':'Nuovo cliente'}</h2><div class="fg">
+  ${inp('cognome','Cognome *',c.cognome)}${inp('nome','Nome *',c.nome)}${inp('cf','Codice fiscale',c.cf)}${inp('nascita','Data di nascita',c.nascita,'date')}
+  ${inp('telefono','Telefono',c.telefono,'tel')}${inp('email','Email',c.email,'email')}${inp('indirizzo','Indirizzo',c.indirizzo,'text',1)}${inp('patente','Patente (n. e scadenza)',c.patente,'text',1)}
+  ${c.id?'':`<p class="w" style="margin:6px 0 0;color:var(--mute);font-size:14px">Prima polizza (facoltativa)</p>${polFields({})}`}
+  </div><div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" id="ok" value="ok">Salva</button></div>`;dlg.showModal();$('#f-cognome').focus()}
+function polFields(p){return `<label>Ramo<select id="f-ramo" name="ramo">${RAMI.map(r=>`<option ${r===(p.ramo||'RCA Auto')?'selected':''}>${r}</option>`).join('')}</select></label>
+  ${inp('targa','Targa',p.targa)}${inp('compagnia','Compagnia',p.compagnia)}<label>Broker<input id="f-broker" name="broker" list="dl-brk" value="${esc(p.broker)}" placeholder="Vuoto se diretto"><datalist id="dl-brk">${brokers().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>${inp('numero','N. polizza',p.numero)}${inp('veicolo','Veicolo / bene assicurato',p.veicolo,'text',1)}
+  ${inp('decorrenza','Decorrenza',p.decorrenza,'date')}${inp('scadenza','Scadenza rata *',p.scadenza,'date')}${inp('scadenzaContratto','Scadenza contratto (annuale)',p.scadenzaContratto||(p.scadenza?contr(p):''),'date')}
+  <label>Frazionamento<select id="f-frazionamento" name="frazionamento">${Object.keys(FRAZ).map(r=>`<option ${r===(p.frazionamento||'Annuale')?'selected':''}>${r}</option>`).join('')}</select></label>
+  ${inp('premio','Premio per rata (€)',p.premio,'number')}
+  <label class="w">Garanzie<textarea id="f-garanzie" name="garanzie">${esc(p.garanzie)}</textarea></label>
+  <label class="chk w"><input id="f-incassata" name="incassata" type="checkbox" ${p.incassata?'checked':''}> Premio incassato</label>
+  ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label><label class="chk w"><input id="f-merge" type="checkbox" checked> Unisci le foto in un unico PDF</label>`
+  :`<p class="w meta" style="margin:0">Per allegare documenti apri la pagina pubblicata su claude.ai.</p>`}`}
+function polForm(c,p){editing={kind:'p',c,p};frm.innerHTML=`<h2>${p?'Modifica polizza':'Nuova polizza'}</h2><div class="fg">${polFields(p||{})}</div><div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Salva</button></div>`;dlg.showModal()}
+function ask(text,fn,ok='Elimina'){editing={kind:'x',fn};frm.innerHTML=`<h2>Confermi?</h2><p>${esc(text)}</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn ${ok==='Elimina'?'warn':'pri'}" value="ok">${esc(ok)}</button></div>`;dlg.showModal()}
+const val=n=>{const e=frm.querySelector(`[name="${n}"]`);return !e?'':e.type==='checkbox'?e.checked:e.value.trim()};
+function readPol(old){return {...(old||{}),id:old?.id||'p'+Date.now().toString(36),ramo:val('ramo'),targa:norm(val('targa')),compagnia:val('compagnia'),broker:val('broker'),numero:val('numero'),veicolo:val('veicolo'),decorrenza:val('decorrenza'),scadenza:val('scadenza'),scadenzaContratto:val('scadenzaContratto'),frazionamento:val('frazionamento'),premio:Number(String(val('premio')).replace(',','.'))||0,garanzie:val('garanzie'),incassata:val('incassata')}}
+
+frm.addEventListener('click',e=>{if(e.target.closest('[data-close]'))dlg.close()});
+frm.addEventListener('submit',async e=>{
+  
+  e.preventDefault();const ed=editing;
+  if(ed.kind==='x'){dlg.close();ed.fn();return}
+  if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();if(await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.p.scadenza,canale:ed.canale||''}))toast(`${fullName(ed.c)} segnato come avvisato`);return}
+  if(ed.kind==='c'){
+    if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
+    const c={...(ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
+    const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
+    if(!ed.c&&(val('scadenza')||val('targa')||val('compagnia')||fl.length))c.polizze=[readPol()];
+    dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(fl.length&&c.polizze[0])uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:c.polizze[0].id})}return}
+  if(ed.kind==='p'){
+    if(!val('scadenza')){$('#err').textContent='La data di scadenza è obbligatoria.';return}
+    const p=readPol(ed.p);const c={...ed.c,polizze:ed.p?ed.c.polizze.map(x=>x.id===p.id?p:x):[...(ed.c.polizze||[]),p]};
+    const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
+    dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:p.id})}}
+});
+
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t||t.closest('dialog'))return;
+  if(t.dataset.open){open(t.dataset.open);return}
+  if(t.id==='xexp'){exportXlsx();return}
+  if(t.id==='logout'){return ask('Uscire dallo scadenziario? Per rientrare serviranno email e password.',async()=>{await sb.auth.signOut()},'Esci')}
+  if(t.id==='deldemo'){const d=clients.filter(c=>String(c.id).startsWith('demo'));return ask(`Eliminare i ${d.length} clienti di esempio? I clienti inseriti da te restano.`,async()=>{for(const c of d)await remove(c.id,true);location.hash='';render();toast('Clienti di esempio eliminati')})}
+  if(t.id==='gorem'){location.hash='promemoria';return}
+  if(t.dataset.win){remWin=+t.dataset.win;reminders();return}
+  if(t.id==='remall'){remAll=!remAll;reminders();return}
+  if(t.dataset.rem||t.dataset.remp){const[cid,pid]=(t.dataset.rem||t.dataset.remp).split('|');const c=clients.find(x=>x.id===cid),p=c&&(c.polizze||[]).find(x=>x.id===pid);if(p)remForm(c,p);return}
+  if(t.dataset.unsent){if(await markSent(t.dataset.unsent,null))toast('Promemoria annullato');return}
+  if(t.dataset.f){filter=filter===t.dataset.f&&t.classList.contains('stat')?'tutte':t.dataset.f;list();return}
+  if(t.id==='add')return clientForm(null);
+  if(t.id==='back'){location.hash='';return}
+  const c=cur();if(!c)return;
+  if(t.id==='editc')return clientForm(c);
+  if(t.id==='nodocs'){toast('Per caricare documenti apri la pagina pubblicata su claude.ai');$('#docs').scrollIntoView({behavior:'smooth'});return}
+  if(t.id==='godocs'){$('#docs').scrollIntoView({behavior:'smooth'});return}
+  if(t.dataset.view){const x=(c.documenti||[]).find(d=>d.id===t.dataset.view);if(!x)return;const u=docUrl(x.id);$('#lbi').src=u;$('#lba').href=u;$('#lbt').textContent=`${x.cat||'Documento'} · ${x.nome}`;$('#lb').showModal();return}
+  if(t.dataset.deld){const x=(c.documenti||[]).find(d=>d.id===t.dataset.deld);if(!x)return;return ask(`Eliminare il documento "${x.nome}"? Il file verrà cancellato definitivamente.`,async()=>{try{await assets.delete(x.id)}catch(e){if(e?.code!=='not_uploader'){toast('Eliminazione del file non riuscita');return}}const cc=clients.find(y=>y.id===c.id)||c;if(await save({...cc,documenti:(cc.documenti||[]).filter(d=>d.id!==x.id)}))toast('Documento eliminato')})}
+  if(t.id==='addpol')return polForm(c,null);
+  if(t.id==='savenote'){if(await save({...c,note:$('#note').value}))toast('Note salvate');return}
+  if(t.id==='delc')return ask(`Eliminare ${fullName(c)} e tutte le sue polizze? L'operazione non si può annullare.`,()=>remove(c.id));
+  const pid=t.dataset.ren||t.dataset.edp||t.dataset.delp;if(!pid)return;const p=c.polizze.find(x=>x.id===pid);if(!p)return;
+  if(t.dataset.edp)return polForm(c,p);
+  if(t.dataset.delp)return ask(`Eliminare la polizza ${p.ramo}${p.targa?' '+p.targa:''}?`,()=>save({...c,polizze:c.polizze.filter(x=>x.id!==pid)}));
+  if(t.dataset.ren){const c0=contr(p),nr=addM(p.scadenza||iso(today()),FRAZ[p.frazionamento]||12);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false};
+    if(!c0||nr>c0){np.decorrenza=c0||p.scadenza;np.scadenzaContratto=addM(c0||p.scadenza,12)}
+    if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)}))toast(nr>c0?`Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Rata pagata, prossima il ${fd(nr)}`)}
+});
+$('#lbc').addEventListener('click',()=>$('#lb').close());
+$('#lb').addEventListener('click',e=>{if(e.target.id==='lb')$('#lb').close()});
+window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+
+/* ---- dati ---- */
+const SAMPLE=[
+ {id:'demo1',cognome:'Russo',nome:'Giulia',cf:'RSSGLI85M41F839K',nascita:'1985-08-01',telefono:'333 555 0182',email:'giulia.russo@example.com',indirizzo:'Via Toledo 112, Napoli',patente:'NA5551234X, scade 2031',note:'Preferisce essere contattata su WhatsApp.',polizze:[{id:'p1',broker:'Broker Partenope',ramo:'RCA Auto',targa:'GF482KL',compagnia:'Generali',numero:'AU-209331',veicolo:'Fiat 500X 1.3 Mjt',decorrenza:'2025-12-10',scadenza:'2026-12-10',frazionamento:'Annuale',premio:612.4,garanzie:'RC, furto e incendio, assistenza stradale',incassata:false}]},
+ {id:'demo2',cognome:'Esposito',nome:'Marco',cf:'SPSMRC79A12F839T',telefono:'347 555 0911',email:'m.esposito@example.com',indirizzo:'Corso Umberto 45, Napoli',polizze:[{id:'p2',broker:'Broker Partenope',ramo:'RCA Auto',targa:'EZ915BD',compagnia:'UnipolSai',numero:'UN-778120',veicolo:'Volkswagen Golf 1.6 TDI',decorrenza:'2025-11-28',scadenza:'2026-11-28',frazionamento:'Annuale',premio:540,incassata:false},{id:'p3',broker:'Broker Partenope',ramo:'Casa',compagnia:'UnipolSai',numero:'CA-11872',veicolo:'Appartamento, Corso Umberto 45',decorrenza:'2026-03-01',scadenza:'2027-03-01',frazionamento:'Annuale',premio:189,incassata:true}]},
+ {id:'demo3',cognome:'Bianchi',nome:'Luca',cf:'BNCLCU92C05H501W',telefono:'320 555 4410',indirizzo:'Via Appia Nuova 300, Roma',polizze:[{id:'p4',broker:'Assiroma Brokers',ramo:'RCA Moto',targa:'FX27391',compagnia:'Allianz',numero:'MO-55821',veicolo:'Honda SH 300',decorrenza:'2026-06-22',scadenza:'2026-12-22',frazionamento:'Semestrale',premio:148.5,incassata:false}]},
+ {id:'demo4',cognome:'Romano',nome:'Francesca',cf:'RMNFNC88T62L219P',telefono:'338 555 7723',email:'f.romano@example.com',polizze:[{id:'p5',ramo:'RCA Auto',targa:'GL104RT',compagnia:'Axa',numero:'AX-330019',veicolo:'Toyota Yaris Hybrid',decorrenza:'2026-01-15',scadenza:'2027-01-15',frazionamento:'Annuale',premio:498,incassata:false}]},
+ {id:'demo5',cognome:'Colombo',nome:'Andrea',cf:'CLMNDR70E20F205Z',telefono:'335 555 2290',indirizzo:'Via Padova 18, Milano',polizze:[{id:'p6',broker:'Nord Broker Srl',ramo:'RCA Autocarro',targa:'FK662SN',compagnia:'Reale Mutua',numero:'RM-90012',veicolo:'Iveco Daily 35C',decorrenza:'2026-02-04',scadenza:'2027-02-04',frazionamento:'Annuale',premio:1340,incassata:true},{id:'p7',broker:'Nord Broker Srl',ramo:'Infortuni',compagnia:'Reale Mutua',numero:'IN-4410',veicolo:'Conducente',decorrenza:'2026-02-04',scadenza:'2027-02-04',frazionamento:'Annuale',premio:220,incassata:true}]},
+ {id:'demo6',cognome:'Ricci',nome:'Sara',cf:'RCCSRA95H50A944C',telefono:'331 555 6631',polizze:[{id:'p8',broker:'Assiroma Brokers',ramo:'RCA Auto',targa:'GA338MV',compagnia:'Generali',numero:'AU-212870',veicolo:'Peugeot 208',decorrenza:'2026-05-30',scadenza:'2027-05-30',frazionamento:'Annuale',premio:455,incassata:true}]},
+ {id:'demo7',cognome:'Greco',nome:'Paolo',cf:'GRCPLA66B14C351E',telefono:'329 555 8804',polizze:[{id:'p9',ramo:'Vita',compagnia:'Poste Vita',numero:'PV-0081277',veicolo:'Capitale 50.000 €',decorrenza:'2020-12-31',scadenza:'2026-12-31',frazionamento:'Annuale',premio:900,incassata:false}]}
+];
+function fromSnap(s){clients=s.docs.filter(d=>d.exists).map(d=>({id:d.id,...JSON.parse(JSON.stringify(d.data()))}));loaded=true;render()}
+function idbOpen(){return new Promise((r,j)=>{const q=indexedDB.open('scadenziario-polizze',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('clienti',{keyPath:'id'});d.createObjectStore('file');d.createObjectStore('kv')};q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}
+function idbOp(store,mode,fn){return new Promise((r,j)=>{const tx=idb.transaction(store,mode);const q=fn(tx.objectStore(store));tx.oncomplete=()=>r(q&&q.result);tx.onerror=()=>j(tx.error);tx.onabort=()=>j(tx.error)})}
+async function goLocal(){local=true;db=null;
+  if(!inClaude){try{idb=await idbOpen()}catch{idb=null}}
+  if(idb){try{
+    const init=await idbOp('kv','readonly',st=>st.get('init'));clients=await idbOp('clienti','readonly',st=>st.getAll())||[];
+    if(!init&&!clients.length){clients=JSON.parse(JSON.stringify(SAMPLE));for(const c of clients)await idbOp('clienti','readwrite',st=>st.put(c));await idbOp('kv','readwrite',st=>st.put(1,'init'))}
+    firma=String(await idbOp('kv','readonly',st=>st.get('firma'))||'');
+    const keys=await idbOp('file','readonly',st=>st.getAllKeys())||[];
+    for(const k of keys){const f=await idbOp('file','readonly',st=>st.get(k));if(f&&f.blob)blobUrls.set(k,URL.createObjectURL(f.blob))}
+    assets={async upload(blob,o={}){const id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),type=o.type||blob.type;
+        try{await idbOp('file','readwrite',st=>st.put({blob,type},id))}catch{throw {code:'quota_or_state'}}
+        const url=URL.createObjectURL(blob);blobUrls.set(id,url);return {id,url,sizeBytes:blob.size,contentType:type}},
+      async delete(id){await idbOp('file','readwrite',st=>st.delete(id));const u=blobUrls.get(id);if(u)URL.revokeObjectURL(u);blobUrls.delete(id);return {deleted:true}}};
+  }catch{idb=null}}
+  if(!idb){try{clients=JSON.parse(localStorage.getItem(LS))||JSON.parse(JSON.stringify(SAMPLE))}catch{clients=JSON.parse(JSON.stringify(SAMPLE))}}
+  loaded=true;render()}
+/* ---- database online (Supabase) ---- */
+function loadSb(){return window.supabase?.createClient?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
+const stab=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+const AUTH_ERR=m=>/invalid login/i.test(m)?'Email o password non corretti.':/not confirmed/i.test(m)?'Devi prima confermare l’email: apri il link che ti è arrivato per posta.':/already registered|already exists/i.test(m)?'Questo account esiste già: usa “Accedi”.':/database error|non autorizzata/i.test(m)?'Questa email non è abilitata allo scadenziario. Chiedi di essere aggiunto.':/password.*(6|short|least)/i.test(m)?'La password deve avere almeno 6 caratteri.':/rate|too many|seconds/i.test(m)?'Troppi tentativi: aspetta un minuto e riprova.':/fetch|network/i.test(m)?'Nessuna connessione a internet.':'Accesso non riuscito: '+m;
+function loginView(msg='',ok=false){const su=authMode==='su';
+  $('#app').innerHTML=`<header class="top band"><div class="wrap"><h1>Scadenziario polizze</h1><p class="sub">${su?'Crea il tuo account con l’email abilitata':'Accedi per vedere i tuoi clienti'}</p></div></header>
+  <main class="band"><div class="wrap"><form id="login" class="loginbox" novalidate>
+    <h2>${su?'Crea il tuo account':'Accedi'}</h2>
+    <label>Email<input id="l-email" type="email" autocomplete="username" required value="${esc(loginView.em||'')}"></label>
+    <label>Password<input id="l-pass" type="password" autocomplete="${su?'new-password':'current-password'}" minlength="6" required></label>
+    ${su?'<p class="meta">Scegli una password di almeno 6 caratteri.</p>':''}
+    <p class="lmsg ${ok?'ok':''}" role="alert">${esc(msg)}</p>
+    <button class="btn pri" id="l-go">${su?'Crea account':'Accedi'}</button>
+    <button class="linkbtn" type="button" id="l-sw">${su?'Hai già un account? Accedi':'Prima volta? Crea il tuo account'}</button>
+  </form></div></main>`;
+  $('#l-sw').addEventListener('click',()=>{loginView.em=$('#l-email').value;authMode=su?'in':'su';loginView()});
+  $('#login').addEventListener('submit',async e=>{e.preventDefault();const em=$('#l-email').value.trim(),pw=$('#l-pass').value;loginView.em=em;
+    const m=$('.lmsg');if(!em||!pw){m.className='lmsg';m.textContent='Inserisci email e password.';return}
+    const b=$('#l-go');b.disabled=true;b.textContent='Attendi…';m.textContent='';
+    try{const r=su?await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email:em,password:pw});
+      if(r.error)throw r.error;
+      if(su&&!r.data.session){authMode='in';loginView('Account creato. Ti abbiamo mandato un’email: apri il link di conferma, poi accedi qui.',true);return}
+    }catch(err){b.disabled=false;b.textContent=su?'Crea account':'Accedi';m.className='lmsg';m.textContent=AUTH_ERR(String(err?.message||err))}})}
+async function sbAll(){let out=[],from=0;for(;;){const {data,error}=await sb.from('clienti').select('id,dati').order('id').range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
+async function ensureUrls(c){if(!sb)return;const miss=(c.documenti||[]).map(d=>d.id).filter(id=>!blobUrls.has(id));if(!miss.length)return;
+  const {data}=await sb.storage.from('documenti').createSignedUrls(miss,8*3600);let n=0;(data||[]).forEach(x=>{if(x.signedUrl&&x.path){blobUrls.set(x.path,x.signedUrl);n++}});
+  if(n&&cur()?.id===c.id)softRender()}
+let sbChan=null;
+async function startSb(user){if(sbUser&&sbUser.id===user.id)return;sbUser=user;local=false;loaded=false;
+  $('#app').innerHTML='<header class="top band"><div class="wrap"><h1>Scadenziario polizze</h1><p class="sub">Caricamento dei clienti…</p></div></header>';
+  assets={async upload(blob,o={}){const type=o.type||blob.type||'application/octet-stream';const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp'}[type]||'bin';
+      const id=`${iso(today())}-${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}.${ext}`;
+      const {error}=await sb.storage.from('documenti').upload(id,blob,{contentType:type});
+      if(error){const m=String(error.message||'');throw {code:/size|large/i.test(m)?'too_large':/mime|type/i.test(m)?'unsupported_type':/quota/i.test(m)?'quota_or_state':'x'}}
+      return {id,contentType:type,sizeBytes:blob.size}},
+    async delete(id){const {error}=await sb.storage.from('documenti').remove([id]);if(error)throw error;blobUrls.delete(id);return {deleted:true}}};
+  try{const [rows,imp]=await Promise.all([sbAll(),sb.from('impostazioni').select('valore').eq('chiave','firma').maybeSingle()]);
+    clients=rows.map(r=>({...r.dati,id:r.id}));firma=String(imp?.data?.valore||'')}
+  catch{const s=$('.sub');if(s)s.textContent='Non riesco a leggere i dati: controlla la connessione e ricarica la pagina.';return}
+  loaded=true;render();
+  sbChan=sb.channel('clienti-live').on('postgres_changes',{event:'*',schema:'public',table:'clienti'},pl=>{
+    if(pl.eventType==='DELETE'){const id=pl.old?.id;if(!clients.some(x=>x.id===id))return;clients=clients.filter(x=>x.id!==id)}
+    else{const c={...pl.new.dati,id:pl.new.id};const i=clients.findIndex(x=>x.id===c.id);if(i>=0&&stab(clients[i])===stab(c))return;if(i>=0)clients[i]=c;else clients.push(c)}
+    softRender()}).subscribe()}
+async function goSupabase(){
+  try{await loadSb()}catch{const s=$('.sub');if(s)s.textContent='Serve la connessione a internet per aprire lo scadenziario.';return}
+  sb=window.supabase.createClient(SB_URL,SB_KEY);
+  sb.auth.onAuthStateChange((ev,s)=>{
+    if(ev==='SIGNED_OUT'){sbUser=null;clients=[];blobUrls.clear();if(sbChan){sb.removeChannel(sbChan);sbChan=null}location.hash='';authMode='in';loginView()}
+    else if(s?.user&&!sbUser)setTimeout(()=>startSb(s.user),0)});
+  const {data:{session}}=await sb.auth.getSession();
+  if(session)startSb(session.user);else if(!sbUser)loginView()}
+setInterval(()=>{if(sb)blobUrls.clear()},6*3600e3);
+render();
+(async()=>{
+  if(useSb){goSupabase();return}
+  window.claude?.use?.('downloads').then(x=>{dl=x}).catch(()=>{});
+  window.claude?.use?.('assets').then(a=>{if(a){assets=a;if(location.hash.startsWith('#c-'))render()}}).catch(()=>{});
+  let d=null;try{d=await window.claude?.use?.('db')}catch{}
+  if(!d){goLocal();return}
+  db=d;db.doc('impostazioni/agenzia').onSnapshot(x=>{if(x.exists)firma=String(x.data().firma||'')},()=>{});
+  const timer=setTimeout(()=>{if(!loaded){const s=document.querySelector('.sub');if(s)s.textContent='Il database non risponde ancora…'}},10000);
+  db.collection('clienti').onSnapshot(s=>{if(!s.metadata.fromCache)clearTimeout(timer);fromSnap(s)},()=>{clearTimeout(timer);goLocal()});
+})();
+}
+</script>
+</body>
+</html>

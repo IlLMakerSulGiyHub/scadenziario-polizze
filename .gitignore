@@ -1,0 +1,5 @@
+# Pubblica solo l'app: tutto il resto della cartella resta locale
+*
+!.gitignore
+!index.html
+!README.md
