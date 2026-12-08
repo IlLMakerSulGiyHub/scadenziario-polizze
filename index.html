@@ -120,6 +120,9 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .rrow .acts{justify-content:flex-end}
 .sent{color:#1c6b3a;font-size:14px;font-weight:600}
 .todo{color:var(--mute);font-size:14px}
+.rtag,.pgrid div span.rtag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--mute);border:1px solid var(--line);white-space:normal}
+.rtag.on,.pgrid div span.rtag.on{background:light-dark(#dff3e6,#163a26);color:light-dark(#14592f,#a6e3b8);border-color:light-dark(#b7e2c4,#24573a)}
+.card .rtag{align-self:flex-start}
 .fg textarea.rmsg{min-height:200px;font-size:15px;line-height:1.5}
 .ch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ch a{display:inline-flex;align-items:center;text-decoration:none}
@@ -229,10 +232,16 @@ function list(){
   $('#brk').addEventListener('change',e=>{broker=e.target.value;list()});
   const q=$('#q');q.addEventListener('input',e=>{query=e.target.value;const pos=e.target.selectionStart;list();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)});
 }
+const sentFor=p=>p&&p.promemoria&&p.promemoria.scad===p.scadenza?p.promemoria:null;
+function remInfo(p){const s=sentFor(p);
+  if(s)return `<span class="rtag on">✓ Inviato il ${fd(s.data)}${s.canale?' · '+esc(s.canale):''} (rata del ${fd(p.scadenza)})</span>`;
+  if(p.promemoria&&p.promemoria.data)return `<span class="rtag">Non ancora inviato per questa rata · l’ultimo il ${fd(p.promemoria.data)} (rata del ${fd(p.promemoria.scad)})</span>`;
+  return `<span class="rtag">Non ancora inviato</span>`}
 function card(c){const n=next(c);const d=n?days(n.scadenza):null;const[s,l]=status(d);const pl=(c.polizze||[]).map(p=>p.targa).filter(Boolean);const more=(c.polizze||[]).length-1;
   return `<button class="card" data-open="${esc(c.id)}">
     <div class="ctop"><div class="plates">${pl.length?pl.slice(0,2).map(plate).join(''):'<span class="plate none"><span>Nessun veicolo</span></span>'}</div><span class="badge b-${s}">${l}</span></div>
     <div><h3>${esc(fullName(c))}</h3><div class="meta">${n?esc(n.ramo||'Polizza')+(n.compagnia?' · '+esc(n.compagnia):''):'Nessuna polizza'}${more>0?` · +${more} ${more===1?'altra':'altre'}`:''}</div>${n&&n.broker?`<div class="meta">Broker: ${esc(n.broker)}</div>`:''}</div>
+    ${n&&sentFor(n)?`<span class="rtag on">✓ Promemoria inviato il ${fd(sentFor(n).data)}</span>`:''}
     <div class="cfoot"><div class="date"><small>${n&&(n.frazionamento||'Annuale')!=='Annuale'?'Rata '+esc(n.frazionamento.toLowerCase()):'Scadenza rata'}</small>${n?fd(n.scadenza):'—'}</div><div class="date c"><small>Scadenza contratto</small>${n?fd(contr(n)):'—'}</div></div>
   </button>`}
 
@@ -267,6 +276,7 @@ function folder(c){
           <div><span>Frazionamento</span><b>${esc(p.frazionamento||'Annuale')}</b></div>
           <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b></div>
           <div><span>Incasso</span><b>${p.incassata?'Incassata':'Da incassare'}</b></div>
+          <div style="grid-column:1/-1"><span>Promemoria al cliente</span>${remInfo(p)}</div>
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
         </div>
         ${(()=>{const pd2=(c.documenti||[]).filter(d=>d.pol===p.id);return pd2.length?`<div class="poldocs"><span>Documenti</span>${pd2.map(d=>`<a href="${docUrl(d.id)}" target="_blank" rel="noopener">${esc(d.cat||'Documento')}${String(d.ct).includes('pdf')?' (PDF)':''}</a>`).join('')}</div>`:''})()}
