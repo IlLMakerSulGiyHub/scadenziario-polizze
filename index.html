@@ -124,6 +124,12 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .rtag,.pgrid div span.rtag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--soft);color:var(--mute);border:1px solid var(--line);white-space:normal}
 .rtag.on,.pgrid div span.rtag.on{background:light-dark(#dff3e6,#163a26);color:light-dark(#14592f,#a6e3b8);border-color:light-dark(#b7e2c4,#24573a)}
 .card .rtag{align-self:flex-start}
+.rtag.todo,.pgrid div span.rtag.todo{background:light-dark(#fff4d6,#3a2f10);color:light-dark(#7a5300,#ffd98a);border-color:light-dark(#f2d58a,#5a4818)}
+.rinfo{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:4px}
+.rinfo .linkbtn{font-size:14px;padding:2px 4px}
+.rhist{margin-top:8px;font-size:14px}.rhist summary{cursor:pointer;color:var(--mute);font-weight:600}
+.rhist ul{margin:6px 0 0;padding-left:18px}.rhist li{margin:2px 0}
+.rpick{display:grid;gap:6px;padding:12px;border-radius:10px;background:var(--soft);border:1px solid var(--line);margin:0 0 14px}
 .fg textarea.rmsg{min-height:200px;font-size:15px;line-height:1.5}
 .ch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ch a{display:inline-flex;align-items:center;text-decoration:none}
@@ -239,11 +245,30 @@ function list(){
   $('#brk').addEventListener('change',e=>{broker=e.target.value;list()});
   const q=$('#q');q.addEventListener('input',e=>{query=e.target.value;const pos=e.target.selectionStart;list();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)});
 }
-const sentFor=p=>p&&p.promemoria&&p.promemoria.scad===p.scadenza?p.promemoria:null;
-function remInfo(p){const s=sentFor(p);
-  if(s)return `<span class="rtag on">✓ Inviato il ${fd(s.data)}${s.canale?' · '+esc(s.canale):''} (rata del ${fd(p.scadenza)})</span>`;
-  if(p.promemoria&&p.promemoria.data)return `<span class="rtag">Non ancora inviato per questa rata · l’ultimo il ${fd(p.promemoria.data)} (rata del ${fd(p.promemoria.scad)})</span>`;
-  return `<span class="rtag">Non ancora inviato</span>`}
+/* Storico per polizza: promemorie [{data,scad,canale}] e pagate [{scad,data}].
+   Il vecchio campo "promemoria" (uno solo) resta per compatibilità e viene letto come parte dello storico. */
+const remHist=p=>{const h=Array.isArray(p?.promemorie)?[...p.promemorie]:[];const o=p?.promemoria;if(o&&o.data&&!h.some(x=>x.data===o.data&&x.scad===o.scad))h.push(o);return h.sort((a,b)=>(a.data||'').localeCompare(b.data||''))};
+const paidHist=p=>Array.isArray(p?.pagate)?p.pagate:[];
+const sentFor=p=>p?remHist(p).filter(x=>x.scad===p.scadenza).pop()||null:null;
+const addD=(s,n)=>{const d=pd(s);if(!d)return '';d.setDate(d.getDate()+n);return iso(d)};
+const via=r=>r.canale?' via '+esc(r.canale):'';
+/* rate dalla scadenza scritta nell'app fino alla prima non ancora scaduta */
+function rateFino(p){const out=[];const st=FRAZ[p.frazionamento]||12,t=iso(today());let s=p.scadenza;for(let i=0;s&&i<40;i++){out.push(s);if(s>=t)break;s=addM(s,st)}return out}
+const rataInScad=p=>{const r=rateFino(p);return r.find(s=>days(s)>=-30)||r[r.length-1]||p.scadenza};
+/* un avviso legato alla rata sbagliata (vecchi dati): mandato a ridosso della rata attuale e non coperto da un pagamento registrato */
+function misLinked(p){if(sentFor(p))return null;const r=remHist(p).pop();if(!r||r.scad===p.scadenza||!p.scadenza)return null;
+  if(r.data<addD(p.scadenza,-45))return null;if(paidHist(p).some(x=>x.scad===r.scad&&x.data>=r.data))return null;return r}
+function remInfo(c,p){const s=sentFor(p),d=days(p.scadenza),out=[];const k=esc(c.id+'|'+p.id);
+  if(s){out.push(`<span class="rtag on">✓ Avvisato il ${fd(s.data)}${via(s)} per la rata del ${fd(p.scadenza)}</span><button class="linkbtn" data-unsent="${k}">Annulla</button>`);return `<div class="rinfo">${out.join('')}</div>`}
+  const lp=paidHist(p).slice(-1)[0];
+  if(lp){const r=remHist(p).filter(x=>x.scad===lp.scad).pop();out.push(`<span class="rtag on">✓ Rata del ${fd(lp.scad)} pagata${r?` · avvisato il ${fd(r.data)}${via(r)}`:''}</span>`)}
+  const ml=misLinked(p);
+  if(ml)out.push(`<span class="rtag">Ultimo avviso il ${fd(ml.data)}${via(ml)}, registrato sulla rata del ${fd(ml.scad)}</span><button class="linkbtn" data-relink="${k}|${esc(ml.data)}">Era per la rata del ${fd(p.scadenza)}? Collega</button>`);
+  else if(!lp){const r=remHist(p).pop();if(r)out.push(`<span class="rtag">Ultimo avviso il ${fd(r.data)}${via(r)} (rata del ${fd(r.scad)})</span>`)}
+  if(d!=null)out.push(d<=30?`<span class="rtag todo">Rata del ${fd(p.scadenza)}: promemoria da inviare</span>`:`<span class="rtag">Prossimo promemoria dal ${fd(addD(p.scadenza,-30))}</span>`);
+  return `<div class="rinfo">${out.join('')}</div>`}
+function histPanel(p){const ev=[...remHist(p).map(r=>({data:r.data,t:`Promemoria${via(r)} per la rata del ${fd(r.scad)}`})),...paidHist(p).map(x=>({data:x.data,t:`Rata del ${fd(x.scad)} segnata come pagata${x.auto?' (aggiornata dal promemoria)':''}`}))].sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  return ev.length?`<details class="rhist"><summary>Storico promemoria e pagamenti (${ev.length})</summary><ul>${ev.map(e=>`<li><b>${fd(e.data)}</b> ${e.t}</li>`).join('')}</ul></details>`:''}
 function card(c){const n=next(c);const d=n?days(n.scadenza):null;const[s,l]=status(d);const pl=(c.polizze||[]).map(p=>p.targa).filter(Boolean);const more=(c.polizze||[]).length-1;
   return `<button class="card" data-open="${esc(c.id)}">
     <div class="ctop"><div class="plates">${pl.length?pl.slice(0,2).map(plate).join(''):'<span class="plate none"><span>Nessun veicolo</span></span>'}</div><span class="badge b-${s}">${l}</span></div>
@@ -284,7 +309,7 @@ function folder(c){
           <div><span>Premio annuo</span><b class="money">${eur(annuoDi(p))}</b></div>
           <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b>${MAGG[p.frazionamento]?`<small class="meta">incl. +${MAGG[p.frazionamento]*100}% ${esc(p.frazionamento.toLowerCase())}</small>`:''}</div>
           <div><span>Incasso</span><b>${p.incassata?'Incassata':'Da incassare'}</b></div>
-          <div style="grid-column:1/-1"><span>Promemoria al cliente</span>${remInfo(p)}</div>
+          <div style="grid-column:1/-1"><span>Promemoria al cliente</span>${remInfo(c,p)}${histPanel(p)}</div>
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
         </div>
         ${(()=>{const pd2=(c.documenti||[]).filter(d=>d.pol===p.id);return pd2.length?`<div class="poldocs"><span>Documenti</span>${pd2.map(d=>`<a href="${docUrl(d.id)}" target="_blank" rel="noopener">${esc(d.cat||'Documento')}${String(d.ct).includes('pdf')?' (PDF)':''}</a>`).join('')}</div>`:''})()}
@@ -343,7 +368,7 @@ function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.a
   dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');uploadFiles(c.id,[...e.dataTransfer.files])})}
 let remWin=30,remAll=false,firma='';
 const rkey=(c,p)=>c.id+'|'+p.id;
-function remRows(win){const out=[];for(const c of clients)for(const p of c.polizze||[]){const d=days(p.scadenza);if(d==null||d>win||d<-30)continue;const sent=p.promemoria&&p.promemoria.scad===p.scadenza?p.promemoria:null;out.push({c,p,d,sent})}
+function remRows(win){const out=[];for(const c of clients)for(const p of c.polizze||[]){const d=days(p.scadenza);if(d==null||d>win||d<-30)continue;const sent=sentFor(p);out.push({c,p,d,sent})}
   return out.sort((a,b)=>a.p.scadenza.localeCompare(b.p.scadenza))}
 const dmy=s=>{const d=pd(s);return d?d.toLocaleDateString('it-IT'):''};
 function phoneIntl(t){let n=String(t||'').replace(/[^\d+]/g,'');if(n.startsWith('+'))return n.slice(1);if(n.startsWith('00'))return n.slice(2);if(n.length>=9&&n.length<=10&&/^[03]/.test(n))return '39'+n;return n}
@@ -367,9 +392,14 @@ function reminders(){const rows=remRows(remWin).filter(r=>remAll||!r.sent);const
     :`<div class="empty">${tot.length?'Tutti i clienti in scadenza sono già stati avvisati.':'Nessuna scadenza in questo periodo.'}</div>`}
     <p class="note">Il messaggio si apre già scritto in WhatsApp o nella tua email: l'invio lo confermi tu. Poi segna il cliente come avvisato.</p>
   </div></main>`}
-function remForm(c,p){editing={kind:'r',c,p};const ph=phoneIntl(c.telefono);
+function remForm(c,p0){const ph=phoneIntl(c.telefono);
+  /* se la scadenza scritta è passata da più di 30 giorni, l'avviso riguarda quasi certamente una rata successiva: si sceglie quale */
+  const rr=rateFino(p0),stale=days(p0.scadenza)<-30&&rr.length>1;let p={...p0,scadenza:stale?rataInScad(p0):p0.scadenza};
+  editing={kind:'r',c,p:p0,scad:p.scadenza};
   frm.innerHTML=`<h2>Promemoria a ${esc(fullName(c))}</h2>
-  <p class="meta" style="margin:-8px 0 14px">${esc(p.ramo||'Polizza')}${p.targa?' · '+esc(p.targa):''} · scadenza ${fd(p.scadenza)}</p>
+  <p class="meta" style="margin:-8px 0 14px">${esc(p.ramo||'Polizza')}${p.targa?' · '+esc(p.targa):''} · scadenza <span id="r-scad">${fd(p.scadenza)}</span></p>
+  ${stale?`<div class="rpick"><label for="f-rata"><b>Per quale rata è questo avviso?</b></label><select id="f-rata">${rr.map(s=>`<option value="${s}" ${s===p.scadenza?'selected':''}>Rata del ${fd(s)}${days(s)<0?` (scaduta da ${-days(s)} gg)`:days(s)===0?' (oggi)':` (tra ${days(s)} gg)`}</option>`).join('')}</select>
+    <span class="meta" id="r-note">Nell’app la scadenza è ancora il ${fd(p0.scadenza)}. Se scegli una rata successiva, quelle precedenti vengono segnate come pagate e la scadenza si aggiorna.</span></div>`:''}
   <div class="fg"><label class="w">Firma dell'agenzia<input id="f-firma" value="${esc(firma)}" placeholder="Es. Agenzia Rossi Assicurazioni · 081 555 0100"></label>
   <label class="chk w"><input id="f-prem" type="checkbox"> Indica l'importo del premio nel messaggio</label>
   <label class="w">Messaggio<textarea id="f-msg" class="rmsg"></textarea></label></div>
@@ -382,14 +412,25 @@ function remForm(c,p){editing={kind:'r',c,p};const ph=phoneIntl(c.telefono);
   const upd=(regen)=>{if(regen)$('#f-msg').value=remText(c,p,$('#f-prem').checked);const m=$('#f-msg').value;
     $('#ch-wa').href=`https://wa.me/${ph}?text=${encodeURIComponent(m)}`;$('#ch-mail').href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent('Promemoria scadenza polizza '+(p.ramo||'')+(p.targa?' '+p.targa:''))}&body=${encodeURIComponent(m)}`};
   upd(true);
+  $('#f-rata')?.addEventListener('change',e=>{p={...p0,scadenza:e.target.value};editing.scad=p.scadenza;$('#r-scad').textContent=fd(p.scadenza);upd(true)});
   $('#f-prem').addEventListener('change',()=>upd(true));$('#f-msg').addEventListener('input',()=>upd(false));
   $('#f-firma').addEventListener('change',e=>{firma=e.target.value.trim();upd(true);saveFirma()});
   $('#ch-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#f-msg').value);$('#ch-copy').textContent='Copiato'}catch{$('#f-msg').select();$('#err').textContent='Copia non consentita: il testo è selezionato, usa Ctrl+C.'}});
   for(const id of ['ch-wa','ch-mail'])$('#'+id).addEventListener('click',()=>{editing.canale=id==='ch-wa'?'WhatsApp':'Email'});
   dlg.showModal()}
 async function saveFirma(){if(sb){const {error}=await sb.from('impostazioni').upsert({chiave:'firma',valore:firma});if(error)toast('Firma non salvata')}else if(db){try{await db.doc('impostazioni/agenzia').set({firma})}catch{}}else if(idb){try{await idbOp('kv','readwrite',st=>st.put(firma,'firma'))}catch{}}}
+/* val = {data,scad,canale} aggiunge un avviso allo storico; val = null annulla quelli della rata attuale */
 async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
-  return save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,promemoria:val}:x)})}
+  return save({...c,polizze:c.polizze.map(x=>{if(x.id!==pid)return x;let y={...x};const h=remHist(y);
+    if(val){/* l'avviso è per una rata successiva a quella scritta: le precedenti risultano pagate */
+      if(val.scad>(y.scadenza||'')&&y.scadenza){const pg=[...paidHist(y)];for(const s of rateFino(y)){if(s>=val.scad)break;if(!pg.some(z=>z.scad===s))pg.push({scad:s,data:val.data,auto:true})}
+        y.pagate=pg;y.scadenza=val.scad;let c0=contr(x);while(c0&&val.scad>c0){y.decorrenza=c0;c0=addM(c0,12)}y.scadenzaContratto=c0;y.incassata=false}
+      h.push(val);y.promemorie=h;y.promemoria=val}
+    else{const k=h.filter(r=>r.scad!==y.scadenza);y.promemorie=k;y.promemoria=k[k.length-1]||null}
+    return y})})}
+/* sposta un avviso registrato su una rata vecchia sulla rata attuale */
+async function relink(key,data){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
+  return save({...c,polizze:c.polizze.map(x=>{if(x.id!==pid)return x;const h=remHist(x).map(r=>r.data===data&&r.scad!==x.scadenza?{...r,scad:x.scadenza}:r);return {...x,promemorie:h,promemoria:h[h.length-1]||null}})})}
 /* ---- Excel ---- */
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
 const serial=s=>{const d=pd(s);return d?(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5:''};
@@ -401,7 +442,7 @@ function sheet(head,rows,dateCols){const ws=XLSX.utils.aoa_to_sheet([head,...row
 async function exportXlsx(){try{await loadXlsx()}catch{toast('Serve la connessione a internet per creare il file Excel');return}
   const wb=XLSX.utils.book_new();const cs=[...clients].sort((a,b)=>fullName(a).localeCompare(fullName(b)));
   XLSX.utils.book_append_sheet(wb,sheet(HC,cs.map(c=>[c.id,c.cognome||'',c.nome||'',c.cf||'',serial(c.nascita),c.telefono||'',c.email||'',c.indirizzo||'',c.patente||'',c.note||'']),[4]),'Clienti');
-  XLSX.utils.book_append_sheet(wb,sheet(HP,cs.flatMap(c=>(c.polizze||[]).map(p=>[c.id,fullName(c),p.id,p.ramo||'',p.targa||'',p.compagnia||'',p.broker||'',p.numero||'',p.veicolo||'',serial(p.decorrenza),serial(p.scadenza),serial(contr(p)),p.frazionamento||'Annuale',annuoDi(p),Number(p.premio)||0,p.garanzie||'',p.incassata?'Sì':'No',p.promemoria&&p.promemoria.scad===p.scadenza?serial(p.promemoria.data):''])),[9,10,11,17]),'Polizze');
+  XLSX.utils.book_append_sheet(wb,sheet(HP,cs.flatMap(c=>(c.polizze||[]).map(p=>[c.id,fullName(c),p.id,p.ramo||'',p.targa||'',p.compagnia||'',p.broker||'',p.numero||'',p.veicolo||'',serial(p.decorrenza),serial(p.scadenza),serial(contr(p)),p.frazionamento||'Annuale',annuoDi(p),Number(p.premio)||0,p.garanzie||'',p.incassata?'Sì':'No',sentFor(p)?serial(sentFor(p).data):''])),[9,10,11,17]),'Polizze');
   XLSX.utils.book_append_sheet(wb,sheet(['Cliente','Tipo','Nome file','Caricato il'],cs.flatMap(c=>(c.documenti||[]).map(d=>[fullName(c),d.cat||'',d.nome||'',serial(d.data)])),[3]),'Documenti');
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const name=`Scadenziario ${iso(today())}.xlsx`;
@@ -498,7 +539,7 @@ frm.addEventListener('submit',async e=>{
   
   e.preventDefault();const ed=editing;
   if(ed.kind==='x'){dlg.close();ed.fn();return}
-  if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();if(await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.p.scadenza,canale:ed.canale||''}))toast(`${fullName(ed.c)} segnato come avvisato`);return}
+  if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();if(await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.scad||ed.p.scadenza,canale:ed.canale||''}))toast(`${fullName(ed.c)} segnato come avvisato per la rata del ${fd(ed.scad||ed.p.scadenza)}`);return}
   if(ed.kind==='c'){
     if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
     const c={...(ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
@@ -523,6 +564,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='remall'){remAll=!remAll;reminders();return}
   if(t.dataset.rem||t.dataset.remp){const[cid,pid]=(t.dataset.rem||t.dataset.remp).split('|');const c=clients.find(x=>x.id===cid),p=c&&(c.polizze||[]).find(x=>x.id===pid);if(p)remForm(c,p);return}
   if(t.dataset.unsent){if(await markSent(t.dataset.unsent,null))toast('Promemoria annullato');return}
+  if(t.dataset.relink){const[cid,pid,data]=t.dataset.relink.split('|');if(await relink(cid+'|'+pid,data))toast('Avviso collegato alla rata attuale');return}
   if(t.dataset.f){filter=filter===t.dataset.f&&t.classList.contains('stat')?'tutte':t.dataset.f;list();return}
   if(t.id==='add')return clientForm(null);
   if(t.id==='back'){location.hash='';return}
@@ -538,7 +580,7 @@ document.addEventListener('click',async e=>{
   const pid=t.dataset.ren||t.dataset.edp||t.dataset.delp;if(!pid)return;const p=c.polizze.find(x=>x.id===pid);if(!p)return;
   if(t.dataset.edp)return polForm(c,p);
   if(t.dataset.delp)return ask(`Eliminare la polizza ${p.ramo}${p.targa?' '+p.targa:''}?`,()=>save({...c,polizze:c.polizze.filter(x=>x.id!==pid)}));
-  if(t.dataset.ren){const c0=contr(p),nr=addM(p.scadenza||iso(today()),FRAZ[p.frazionamento]||12);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false};
+  if(t.dataset.ren){const c0=contr(p),nr=addM(p.scadenza||iso(today()),FRAZ[p.frazionamento]||12);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false,pagate:[...paidHist(p).filter(x=>x.scad!==p.scadenza),{scad:p.scadenza,data:iso(today())}]};
     if(!c0||nr>c0){np.decorrenza=c0||p.scadenza;np.scadenzaContratto=addM(c0||p.scadenza,12)}
     if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)}))toast(nr>c0?`Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Rata pagata, prossima il ${fd(nr)}`)}
 });
