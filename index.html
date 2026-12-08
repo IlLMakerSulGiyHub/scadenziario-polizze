@@ -87,6 +87,7 @@ dd{margin:0;overflow-wrap:anywhere}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px}
 .pgrid div span{display:block;color:var(--mute);font-size:13px}
 .pgrid div b{font-weight:600;overflow-wrap:anywhere}
+.pgrid div small{display:block;font-size:12px}
 .money{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .tot b{font:700 28px "Inter Tight",sans-serif}
@@ -178,6 +179,12 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const RAMI=['RCA Auto','RCA Moto','RCA Autocarro','Casa','Vita','Infortuni','Salute','RC Professionale','Altro'];
 const FRAZ={Annuale:12,Semestrale:6,Trimestrale:3,Mensile:1};
+/* maggiorazione sul premio annuo per chi paga a rate (es. semestrale +4%) */
+const MAGG={Semestrale:0.04};
+const r2=n=>Math.round((Number(n)||0)*100)/100;
+const nRate=f=>12/(FRAZ[f]||12);
+const rataDa=(annuo,f)=>r2((Number(annuo)||0)*(1+(MAGG[f]||0))/nRate(f));
+const annuoDi=p=>Number(p.premioAnnuo)>0?Number(p.premioAnnuo):r2((Number(p.premio)||0)*nRate(p.frazionamento)/(1+(MAGG[p.frazionamento]||0)));
 const LS='scadenziario-clienti';
 const blobUrls=new Map();const docUrl=id=>blobUrls.get(id)||(useSb?'data:,':'/_blob/'+encodeURIComponent(id));
 let idb=null,dl=null;const inClaude=!!window.claude;
@@ -274,7 +281,8 @@ function folder(c){
           <div><span>Scadenza rata</span><b>${fd(p.scadenza)}</b></div>
           <div><span>Scadenza contratto</span><b>${fd(contr(p))}</b></div>
           <div><span>Frazionamento</span><b>${esc(p.frazionamento||'Annuale')}</b></div>
-          <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b></div>
+          <div><span>Premio annuo</span><b class="money">${eur(annuoDi(p))}</b></div>
+          <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b>${MAGG[p.frazionamento]?`<small class="meta">incl. +${MAGG[p.frazionamento]*100}% ${esc(p.frazionamento.toLowerCase())}</small>`:''}</div>
           <div><span>Incasso</span><b>${p.incassata?'Incassata':'Da incassare'}</b></div>
           <div style="grid-column:1/-1"><span>Promemoria al cliente</span>${remInfo(p)}</div>
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
@@ -386,14 +394,14 @@ async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.f
 function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
 const serial=s=>{const d=pd(s);return d?(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5:''};
 const HC=['ID cliente','Cognome','Nome','Codice fiscale','Data di nascita','Telefono','Email','Indirizzo','Patente','Note'];
-const HP=['ID cliente','Cliente','ID polizza','Ramo','Targa','Compagnia','Broker','N. polizza','Veicolo / bene','Decorrenza','Scadenza rata','Scadenza contratto','Frazionamento','Premio rata','Garanzie','Incassata','Promemoria inviato il'];
+const HP=['ID cliente','Cliente','ID polizza','Ramo','Targa','Compagnia','Broker','N. polizza','Veicolo / bene','Decorrenza','Scadenza rata','Scadenza contratto','Frazionamento','Premio annuo','Premio rata','Garanzie','Incassata','Promemoria inviato il'];
 function sheet(head,rows,dateCols){const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
   rows.forEach((r,i)=>dateCols.forEach(ci=>{const a=XLSX.utils.encode_cell({r:i+1,c:ci});if(ws[a]&&typeof ws[a].v==='number'){ws[a].t='n';ws[a].z='dd/mm/yyyy'}}));
   ws['!cols']=head.map(h=>({wch:Math.max(12,h.length+2)}));return ws}
 async function exportXlsx(){try{await loadXlsx()}catch{toast('Serve la connessione a internet per creare il file Excel');return}
   const wb=XLSX.utils.book_new();const cs=[...clients].sort((a,b)=>fullName(a).localeCompare(fullName(b)));
   XLSX.utils.book_append_sheet(wb,sheet(HC,cs.map(c=>[c.id,c.cognome||'',c.nome||'',c.cf||'',serial(c.nascita),c.telefono||'',c.email||'',c.indirizzo||'',c.patente||'',c.note||'']),[4]),'Clienti');
-  XLSX.utils.book_append_sheet(wb,sheet(HP,cs.flatMap(c=>(c.polizze||[]).map(p=>[c.id,fullName(c),p.id,p.ramo||'',p.targa||'',p.compagnia||'',p.broker||'',p.numero||'',p.veicolo||'',serial(p.decorrenza),serial(p.scadenza),serial(contr(p)),p.frazionamento||'Annuale',Number(p.premio)||0,p.garanzie||'',p.incassata?'Sì':'No',p.promemoria&&p.promemoria.scad===p.scadenza?serial(p.promemoria.data):''])),[9,10,11,16]),'Polizze');
+  XLSX.utils.book_append_sheet(wb,sheet(HP,cs.flatMap(c=>(c.polizze||[]).map(p=>[c.id,fullName(c),p.id,p.ramo||'',p.targa||'',p.compagnia||'',p.broker||'',p.numero||'',p.veicolo||'',serial(p.decorrenza),serial(p.scadenza),serial(contr(p)),p.frazionamento||'Annuale',annuoDi(p),Number(p.premio)||0,p.garanzie||'',p.incassata?'Sì':'No',p.promemoria&&p.promemoria.scad===p.scadenza?serial(p.promemoria.data):''])),[9,10,11,17]),'Polizze');
   XLSX.utils.book_append_sheet(wb,sheet(['Cliente','Tipo','Nome file','Caricato il'],cs.flatMap(c=>(c.documenti||[]).map(d=>[fullName(c),d.cat||'',d.nome||'',serial(d.data)])),[3]),'Documenti');
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const name=`Scadenziario ${iso(today())}.xlsx`;
@@ -402,7 +410,7 @@ async function exportXlsx(){try{await loadXlsx()}catch{toast('Serve la connessio
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('File Excel scaricato')}
 const nk=h=>String(h).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const ALIAS={idcliente:'cid',cognome:'cognome',nome:'nome',codicefiscale:'cf',cf:'cf',datadinascita:'nascita',natoil:'nascita',nascita:'nascita',telefono:'telefono',cellulare:'telefono',tel:'telefono',email:'email',mail:'email',indirizzo:'indirizzo',patente:'patente',note:'note',
-  idpolizza:'pid',ramo:'ramo',tipopolizza:'ramo',tipo:'ramo',targa:'targa',compagnia:'compagnia',broker:'broker',npolizza:'numero',numeropolizza:'numero',numero:'numero',veicolobene:'veicolo',veicolo:'veicolo',beneassicurato:'veicolo',decorrenza:'decorrenza',scadenzarata:'scadenza',scadenza:'scadenza',scadenzacontratto:'scadenzaContratto',frazionamento:'frazionamento',premiorata:'premio',premio:'premio',garanzie:'garanzie',incassata:'incassata',cliente:'cliente'};
+  idpolizza:'pid',ramo:'ramo',tipopolizza:'ramo',tipo:'ramo',targa:'targa',compagnia:'compagnia',broker:'broker',npolizza:'numero',numeropolizza:'numero',numero:'numero',veicolobene:'veicolo',veicolo:'veicolo',beneassicurato:'veicolo',decorrenza:'decorrenza',scadenzarata:'scadenza',scadenza:'scadenza',scadenzacontratto:'scadenzaContratto',frazionamento:'frazionamento',premiorata:'premio',premio:'premio',premioannuo:'premioAnnuo',premioannuale:'premioAnnuo',garanzie:'garanzie',incassata:'incassata',cliente:'cliente'};
 function xDate(v){if(v===''||v==null)return '';if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
   const t=String(v).trim();let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m=t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}return ''}
@@ -412,9 +420,12 @@ function pickC(o){const c={};for(const f of ['cognome','nome','telefono','email'
   if(!c.cognome&&!c.nome&&str(o.cliente)){const w=str(o.cliente).split(/\s+/);c.cognome=w.shift();c.nome=w.join(' ')}return c}
 function pickP(o){const p={};for(const f of ['ramo','compagnia','broker','numero','veicolo','garanzie','frazionamento'])if(str(o[f]))p[f]=str(o[f]);if(str(o.targa))p.targa=norm(o.targa);
   for(const f of ['decorrenza','scadenza','scadenzaContratto'])if(xDate(o[f]))p[f]=xDate(o[f]);
-  if(str(o.premio)!==''){const n=typeof o.premio==='number'?o.premio:Number(str(o.premio).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.'));if(!isNaN(n))p.premio=n}
+  const num=v=>typeof v==='number'?v:Number(str(v).replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.'));
+  if(str(o.premio)!==''){const n=num(o.premio);if(!isNaN(n))p.premio=n}
+  if(str(o.premioAnnuo)!==''){const n=num(o.premioAnnuo);if(!isNaN(n))p.premioAnnuo=n}
   if(str(o.incassata))p.incassata=/^(s|si|sì|x|1|true|incassat)/i.test(str(o.incassata));
   if(p.frazionamento){const f=Object.keys(FRAZ).find(k=>k.toLowerCase()===p.frazionamento.toLowerCase());p.frazionamento=f||'Annuale'}
+  if(p.premioAnnuo>0&&p.premio==null)p.premio=rataDa(p.premioAnnuo,p.frazionamento||'Annuale');
   if(p.ramo&&!RAMI.includes(p.ramo)){const r=RAMI.find(k=>k.toLowerCase()===p.ramo.toLowerCase());if(r)p.ramo=r}return p}
 const ckey=c=>c.cf?'cf:'+c.cf:'n:'+nk((c.cognome||'')+(c.nome||''));
 async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la connessione a internet per leggere il file Excel');return}
@@ -466,15 +477,21 @@ function polFields(p){return `<label>Ramo<select id="f-ramo" name="ramo">${RAMI.
   ${inp('targa','Targa',p.targa)}${inp('compagnia','Compagnia',p.compagnia)}<label>Broker<input id="f-broker" name="broker" list="dl-brk" value="${esc(p.broker)}" placeholder="Vuoto se diretto"><datalist id="dl-brk">${brokers().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>${inp('numero','N. polizza',p.numero)}${inp('veicolo','Veicolo / bene assicurato',p.veicolo,'text',1)}
   ${inp('decorrenza','Decorrenza',p.decorrenza,'date')}${inp('scadenza','Scadenza rata *',p.scadenza,'date')}${inp('scadenzaContratto','Scadenza contratto (annuale)',p.scadenzaContratto||(p.scadenza?contr(p):''),'date')}
   <label>Frazionamento<select id="f-frazionamento" name="frazionamento">${Object.keys(FRAZ).map(r=>`<option ${r===(p.frazionamento||'Annuale')?'selected':''}>${r}</option>`).join('')}</select></label>
+  ${inp('premioAnnuo','Premio annuo (€)',p.premio||p.premioAnnuo?annuoDi(p):'','number')}
   ${inp('premio','Premio per rata (€)',p.premio,'number')}
+  <p class="w meta" id="f-rhint" style="margin:-4px 0 0">${rataHint(p.frazionamento||'Annuale',p.premio||p.premioAnnuo?annuoDi(p):0)}</p>
   <label class="w">Garanzie<textarea id="f-garanzie" name="garanzie">${esc(p.garanzie)}</textarea></label>
   <label class="chk w"><input id="f-incassata" name="incassata" type="checkbox" ${p.incassata?'checked':''}> Premio incassato</label>
   ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label><label class="chk w"><input id="f-merge" type="checkbox" checked> Unisci le foto in un unico PDF</label>`
   :`<p class="w meta" style="margin:0">Per allegare documenti apri la pagina pubblicata su claude.ai.</p>`}`}
-function polForm(c,p){editing={kind:'p',c,p};frm.innerHTML=`<h2>${p?'Modifica polizza':'Nuova polizza'}</h2><div class="fg">${polFields(p||{})}</div><div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Salva</button></div>`;dlg.showModal()}
+function rataHint(f,annuo){const m=MAGG[f]||0,n=nRate(f);if(!(Number(annuo)>0))return f==='Annuale'?'Annuale: rata unica pari al premio annuo.':`${f}: ${n} rate l’anno${m?`, premio annuo maggiorato del ${m*100}%`:''}.`;
+  const r=rataDa(annuo,f);return f==='Annuale'?`Annuale: una rata da ${eur(r)}.`:`${f}: ${n} rate da ${eur(r)}${m?` (premio annuo ${eur(annuo)} + ${m*100}% = ${eur(r2(annuo*(1+m)))} l’anno)`:''}.`}
+/* il premio per rata si ricalcola da annuo e frazionamento; resta modificabile a mano */
+frm.addEventListener('input',e=>{const n=e.target.name;if(n!=='premioAnnuo'&&n!=='frazionamento')return;const a=Number(String(val('premioAnnuo')).replace(',','.'))||0,f=val('frazionamento')||'Annuale';
+  const pr=$('#f-premio');if(pr&&a>0)pr.value=rataDa(a,f).toFixed(2);const h=$('#f-rhint');if(h)h.textContent=rataHint(f,a)});function polForm(c,p){editing={kind:'p',c,p};frm.innerHTML=`<h2>${p?'Modifica polizza':'Nuova polizza'}</h2><div class="fg">${polFields(p||{})}</div><div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Salva</button></div>`;dlg.showModal()}
 function ask(text,fn,ok='Elimina'){editing={kind:'x',fn};frm.innerHTML=`<h2>Confermi?</h2><p>${esc(text)}</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn ${ok==='Elimina'?'warn':'pri'}" value="ok">${esc(ok)}</button></div>`;dlg.showModal()}
 const val=n=>{const e=frm.querySelector(`[name="${n}"]`);return !e?'':e.type==='checkbox'?e.checked:e.value.trim()};
-function readPol(old){return {...(old||{}),id:old?.id||'p'+Date.now().toString(36),ramo:val('ramo'),targa:norm(val('targa')),compagnia:val('compagnia'),broker:val('broker'),numero:val('numero'),veicolo:val('veicolo'),decorrenza:val('decorrenza'),scadenza:val('scadenza'),scadenzaContratto:val('scadenzaContratto'),frazionamento:val('frazionamento'),premio:Number(String(val('premio')).replace(',','.'))||0,garanzie:val('garanzie'),incassata:val('incassata')}}
+function readPol(old){return {...(old||{}),id:old?.id||'p'+Date.now().toString(36),ramo:val('ramo'),targa:norm(val('targa')),compagnia:val('compagnia'),broker:val('broker'),numero:val('numero'),veicolo:val('veicolo'),decorrenza:val('decorrenza'),scadenza:val('scadenza'),scadenzaContratto:val('scadenzaContratto'),frazionamento:val('frazionamento'),premio:Number(String(val('premio')).replace(',','.'))||0,premioAnnuo:Number(String(val('premioAnnuo')).replace(',','.'))||0,garanzie:val('garanzie'),incassata:val('incassata')}}
 
 frm.addEventListener('click',e=>{if(e.target.closest('[data-close]'))dlg.close()});
 frm.addEventListener('submit',async e=>{
