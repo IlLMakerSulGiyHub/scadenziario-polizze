@@ -216,8 +216,10 @@ const fullName=c=>`${c.cognome||''} ${c.nome||''}`.trim()||'Senza nome';
 
 function status(n){if(n==null)return['ok','Nessuna scadenza'];if(n<0)return['late',`Scaduta da ${-n} ${-n===1?'giorno':'giorni'}`];if(n===0)return['late','Scade oggi'];if(n<=30)return['soon',`Tra ${n} ${n===1?'giorno':'giorni'}`];return['ok',`Tra ${n} giorni`]}
 function next(c){const p=(c.polizze||[]).filter(p=>p.scadenza).sort((a,b)=>a.scadenza.localeCompare(b.scadenza));return p[0]||null}
-function bucket(c){const n=next(c);const d=n?days(n.scadenza):null;if(d==null)return'ok';if(d<=0)return'late';if(d<=30)return'soon';if(d<=60)return'60';return'ok'}
-const addM=(s,m)=>{const d=pd(s);return d?iso(new Date(d.getFullYear(),d.getMonth()+m,d.getDate())):''};
+function bucket(c){const n=next(c);const d=n?days(n.scadenza):null;if(d==null)return (c.polizze||[]).length?'soon':'ok';if(d<=0)return'late';if(d<=30)return'soon';if(d<=60)return'60';return'ok'}
+const addM=(s,m)=>{const d=pd(s);if(!d)return '';const t=new Date(d.getFullYear(),d.getMonth()+m,1);t.setDate(Math.min(d.getDate(),new Date(t.getFullYear(),t.getMonth()+1,0).getDate()));return iso(t)};
+/* rata successiva, contata dalla decorrenza così il giorno del mese non slitta (es. 31 → 28 feb → 31 ago) */
+function nextR(p){const st=FRAZ[p.frazionamento]||12,s=p.scadenza||iso(today()),b=p.decorrenza;if(b&&b<=s){for(let k=1;k<400;k++){const r=addM(b,k*st);if(r>s)return r}}return addM(s,st)}
 const contr=p=>p.scadenzaContratto||(p.decorrenza?addM(p.decorrenza,12):p.scadenza)||'';
 const brokers=()=>[...new Set(clients.flatMap(c=>(c.polizze||[]).map(p=>(p.broker||'').trim()).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));
 const plate=t=>t?`<span class="plate"><i>I</i><span>${esc(norm(t))}</span></span>`:'';
@@ -230,7 +232,7 @@ function list(){
   const bl=brokers();if(broker&&broker!=='-'&&!bl.includes(broker))broker='';
   const all=clients.filter(c=>matches(c)&&(!broker||(c.polizze||[]).some(p=>(p.broker||'').trim()===(broker==='-'?'':broker))));
   const cnt={late:0,soon:0,'60':0};all.forEach(c=>{const b=bucket(c);if(b==='late')cnt.late++;else if(b==='soon')cnt.soon++;if(b==='soon'||b==='60')cnt['60']++});
-  let shown=all.filter(c=>{const b=bucket(c);return filter==='tutte'||filter==='late'&&b==='late'||filter==='soon'&&b==='soon'||filter==='60'&&(b==='soon'||b==='60')||filter==='ok'&&b==='ok'});
+  let shown=all.filter(c=>{const b=bucket(c);return filter==='tutte'||filter==='late'&&b==='late'||filter==='soon'&&b==='soon'||filter==='60'&&(b==='soon'||b==='60')||filter==='ok'&&(b==='ok'||b==='60')});
   shown.sort((a,b)=>{const x=next(a)?.scadenza||'9999',y=next(b)?.scadenza||'9999';return x.localeCompare(y)||fullName(a).localeCompare(fullName(b))});
   const F=[['tutte','Tutte'],['late','Scadute'],['soon','Entro 30 giorni'],['60','Entro 60 giorni'],['ok','In regola']];
   $('#app').innerHTML=`
@@ -257,7 +259,7 @@ const sentFor=p=>p?remHist(p).filter(x=>x.scad===p.scadenza).pop()||null:null;
 const addD=(s,n)=>{const d=pd(s);if(!d)return '';d.setDate(d.getDate()+n);return iso(d)};
 const via=r=>r.canale?' via '+esc(r.canale):'';
 /* rate dalla scadenza scritta nell'app fino alla prima non ancora scaduta */
-function rateFino(p){const out=[];const st=FRAZ[p.frazionamento]||12,t=iso(today());let s=p.scadenza;for(let i=0;s&&i<40;i++){out.push(s);if(s>=t)break;s=addM(s,st)}return out}
+function rateFino(p){const out=[],t=iso(today());let s=p.scadenza;for(let i=0;s&&i<40;i++){out.push(s);if(s>=t)break;s=nextR({...p,scadenza:s})}return out}
 const rataInScad=p=>{const r=rateFino(p);return r.find(s=>days(s)>=-30)||r[r.length-1]||p.scadenza};
 /* un avviso legato alla rata sbagliata (vecchi dati): mandato a ridosso della rata attuale e non coperto da un pagamento registrato */
 function misLinked(p){if(sentFor(p))return null;const r=remHist(p).pop();if(!r||r.scad===p.scadenza||!p.scadenza)return null;
@@ -273,17 +275,18 @@ function remInfo(c,p){const s=sentFor(p),d=days(p.scadenza),out=[];const k=esc(c
   return `<div class="rinfo">${out.join('')}</div>`}
 function histPanel(p){const ev=[...remHist(p).map(r=>({data:r.data,t:`Promemoria${via(r)} per la rata del ${fd(r.scad)}`})),...paidHist(p).map(x=>({data:x.data,t:`Rata del ${fd(x.scad)} segnata come pagata${x.auto?' (aggiornata dal promemoria)':''}`}))].sort((a,b)=>(b.data||'').localeCompare(a.data||''));
   return ev.length?`<details class="rhist"><summary>Storico promemoria e pagamenti (${ev.length})</summary><ul>${ev.map(e=>`<li><b>${fd(e.data)}</b> ${e.t}</li>`).join('')}</ul></details>`:''}
-function card(c){const n=next(c);const d=n?days(n.scadenza):null;const[s,l]=status(d);const pl=(c.polizze||[]).map(p=>p.targa).filter(Boolean);const more=(c.polizze||[]).length-1;
+function card(c){let n=next(c);const d=n?days(n.scadenza):null;const miss=(c.polizze||[]).some(p=>!p.scadenza);const[s,l]=!n&&miss?['soon','Manca la scadenza']:status(d);const pl=(c.polizze||[]).map(p=>p.targa).filter(Boolean);const more=(c.polizze||[]).length-1;
   return `<button class="card" data-open="${esc(c.id)}">
     <div class="ctop"><div class="plates">${pl.length?pl.slice(0,2).map(plate).join(''):'<span class="plate none"><span>Nessun veicolo</span></span>'}</div><span class="badge b-${s}">${l}</span></div>
-    <div><h3>${esc(fullName(c))}</h3><div class="meta">${n?esc(n.ramo||'Polizza')+(n.compagnia?' · '+esc(n.compagnia):''):'Nessuna polizza'}${more>0?` · +${more} ${more===1?'altra':'altre'}`:''}</div>${n&&n.broker?`<div class="meta">Broker: ${esc(n.broker)}</div>`:''}</div>
+    <div><h3>${esc(fullName(c))}</h3><div class="meta">${(n=n||(c.polizze||[])[0]||null)?esc(n.ramo||'Polizza')+(n.compagnia?' · '+esc(n.compagnia):''):'Nessuna polizza'}${more>0?` · +${more} ${more===1?'altra':'altre'}`:''}</div>${n&&n.broker?`<div class="meta">Broker: ${esc(n.broker)}</div>`:''}</div>
+    ${miss?'<span class="rtag todo">⚠ Polizza senza data di scadenza</span>':''}
     ${n&&sentFor(n)?`<span class="rtag on">✓ Promemoria inviato il ${fd(sentFor(n).data)}</span>`:''}
     <div class="cfoot"><div class="date"><small>${n&&(n.frazionamento||'Annuale')!=='Annuale'?'Rata '+esc(n.frazionamento.toLowerCase()):'Scadenza rata'}</small>${n?fd(n.scadenza):'—'}</div><div class="date c"><small>Scadenza contratto</small>${n?fd(contr(n)):'—'}</div></div>
   </button>`}
 
 function folder(c){
   const pol=[...(c.polizze||[])].sort((a,b)=>(a.scadenza||'').localeCompare(b.scadenza||''));
-  const annuo=pol.reduce((s,p)=>s+(Number(p.premio)||0)*(12/(FRAZ[p.frazionamento]||12)),0);
+  const annuo=r2(pol.reduce((s,p)=>s+annuoDi(p),0));
   const row=(k,v)=>`<dt>${k}</dt><dd>${v?esc(v):'—'}</dd>`;
   $('#app').innerHTML=`
   <header class="top band"><div class="wrap">
@@ -299,7 +302,7 @@ function folder(c){
       <div class="panel" style="margin-top:18px"><h2>Note</h2><textarea id="note" placeholder="Appunti sul cliente, preferenze di contatto…">${esc(c.note)}</textarea><div class="acts" style="margin-top:10px"><button class="btn" id="savenote">Salva note</button><button class="btn warn" id="delc" style="margin-left:auto">Elimina cliente</button></div></div>
     </section>
     <section class="panel"><h2>Polizze</h2>
-      ${pol.length?pol.map(p=>{const d=days(p.scadenza);const[s,l]=status(d);return `<article class="pol">
+      ${pol.length?pol.map(p=>{const d=days(p.scadenza);const[s,l]=p.scadenza?status(d):['soon','Manca la scadenza: modifica la polizza'];return `<article class="pol">
         <div class="polh"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3>${esc(p.ramo||'Polizza')}</h3>${plate(p.targa)}</div><span class="badge b-${s}">${l}</span></div>
         <div class="pgrid">
           <div><span>Compagnia</span><b>${esc(p.compagnia||'—')}</b></div>
@@ -427,10 +430,12 @@ async function saveFirma(){if(sb){const {error}=await sb.from('impostazioni').up
 async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
   return save({...c,polizze:c.polizze.map(x=>{if(x.id!==pid)return x;let y={...x};const h=remHist(y);
     if(val){/* l'avviso è per una rata successiva a quella scritta: le precedenti risultano pagate */
-      if(val.scad>(y.scadenza||'')&&y.scadenza){const pg=[...paidHist(y)];for(const s of rateFino(y)){if(s>=val.scad)break;if(!pg.some(z=>z.scad===s))pg.push({scad:s,data:val.data,auto:true})}
+      if(val.scad>(y.scadenza||'')&&y.scadenza){val={...val,prima:{scadenza:x.scadenza||'',decorrenza:x.decorrenza||'',scadenzaContratto:x.scadenzaContratto||'',incassata:!!x.incassata,pagate:paidHist(x)}};const pg=[...paidHist(y)];for(const s of rateFino(y)){if(s>=val.scad)break;if(!pg.some(z=>z.scad===s))pg.push({scad:s,data:val.data,auto:true})}
         y.pagate=pg;y.scadenza=val.scad;let c0=contr(x);while(c0&&val.scad>c0){y.decorrenza=c0;c0=addM(c0,12)}y.scadenzaContratto=c0;y.incassata=false}
       h.push(val);y.promemorie=h;y.promemoria=val}
-    else{const k=h.filter(r=>r.scad!==y.scadenza);y.promemorie=k;y.promemoria=k[k.length-1]||null}
+    else{const tolti=h.filter(r=>r.scad===y.scadenza),k=h.filter(r=>r.scad!==y.scadenza);const pr=tolti.map(r=>r.prima).filter(Boolean).pop();
+      if(pr)Object.assign(y,pr);/* l'avviso aveva fatto avanzare la scadenza: si torna com'era */
+      y.promemorie=k;y.promemoria=k[k.length-1]||null}
     return y})})}
 /* sposta un avviso registrato su una rata vecchia sulla rata attuale */
 async function relink(key,data){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
@@ -501,8 +506,9 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 const cur=()=>clients.find(x=>'#c-'+x.id===location.hash);
 
 async function save(c,quiet){const body=JSON.parse(JSON.stringify(c));delete body.id;
-  const i=clients.findIndex(x=>x.id===c.id);if(i<0)clients.push(c);else clients[i]=c;
-  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error){toast(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}}
+  const i=clients.findIndex(x=>x.id===c.id),old=clients[i];if(i<0)clients.push(c);else clients[i]=c;
+  const undo=()=>{const j=clients.findIndex(x=>x.id===c.id);if(old)clients[j]=old;else clients.splice(j,1);if(!quiet)render()};
+  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error){undo();toast(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}}
   else if(db){try{await db.collection('clienti').doc(c.id).set(body)}catch(e){toast(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito');return false}}
   else if(idb){try{await idbOp('clienti','readwrite',st=>st.put(JSON.parse(JSON.stringify(c))))}catch{toast('Salvataggio non riuscito');return false}}
   if(!quiet)render();return true}
@@ -540,6 +546,7 @@ const val=n=>{const e=frm.querySelector(`[name="${n}"]`);return !e?'':e.type==='
 function readPol(old){return {...(old||{}),id:old?.id||'p'+Date.now().toString(36),ramo:val('ramo'),targa:norm(val('targa')),compagnia:val('compagnia'),broker:val('broker'),numero:val('numero'),veicolo:val('veicolo'),decorrenza:val('decorrenza'),scadenza:val('scadenza'),scadenzaContratto:val('scadenzaContratto'),frazionamento:val('frazionamento'),premio:Number(String(val('premio')).replace(',','.'))||0,premioAnnuo:Number(String(val('premioAnnuo')).replace(',','.'))||0,garanzie:val('garanzie'),incassata:val('incassata')}}
 
 frm.addEventListener('click',e=>{if(e.target.closest('[data-close]'))dlg.close()});
+frm.addEventListener('keydown',e=>{if(e.key==='Enter'&&editing?.kind==='r'&&e.target.matches('input'))e.preventDefault()});
 frm.addEventListener('submit',async e=>{
   
   e.preventDefault();const ed=editing;
@@ -547,13 +554,14 @@ frm.addEventListener('submit',async e=>{
   if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();if(await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.scad||ed.p.scadenza,canale:ed.canale||''}))toast(`${fullName(ed.c)} segnato come avvisato per la rata del ${fd(ed.scad||ed.p.scadenza)}`);return}
   if(ed.kind==='c'){
     if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
-    const c={...(ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
+    if(!ed.c&&!val('scadenza')&&(val('targa')||val('compagnia')||val('numero')||val('scadenzaContratto')||$('#f-files')?.files?.length)){$('#err').textContent='Per la polizza serve la data di scadenza della rata (nell’annuale è la stessa della scadenza del contratto).';$('#f-scadenza').focus();return}
+    const c={...(ed.c&&clients.find(x=>x.id===ed.c.id)||ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
     const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
     if(!ed.c&&(val('scadenza')||val('targa')||val('compagnia')||fl.length))c.polizze=[readPol()];
     dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(fl.length&&c.polizze[0])uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:c.polizze[0].id})}return}
   if(ed.kind==='p'){
     if(!val('scadenza')){$('#err').textContent='La data di scadenza è obbligatoria.';return}
-    const p=readPol(ed.p);const c={...ed.c,polizze:ed.p?ed.c.polizze.map(x=>x.id===p.id?p:x):[...(ed.c.polizze||[]),p]};
+    const c0=clients.find(x=>x.id===ed.c.id)||ed.c,p=readPol((c0.polizze||[]).find(x=>x.id===ed.p?.id)||ed.p);const c={...c0,polizze:ed.p?c0.polizze.map(x=>x.id===p.id?p:x):[...(c0.polizze||[]),p]};
     const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
     dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:p.id})}}
 });
@@ -582,12 +590,12 @@ document.addEventListener('click',async e=>{
   if(t.id==='addpol')return polForm(c,null);
   if(t.id==='savenote'){if(await save({...c,note:$('#note').value}))toast('Note salvate');return}
   if(t.id==='delc')return ask(`Eliminare ${fullName(c)} e tutte le sue polizze? L'operazione non si può annullare.`,()=>remove(c.id));
-  const pid=t.dataset.ren||t.dataset.edp||t.dataset.delp;if(!pid)return;const p=c.polizze.find(x=>x.id===pid);if(!p)return;
+  const pid=t.dataset.ren||t.dataset.edp||t.dataset.delp,cid0=c.id;if(!pid)return;const p=c.polizze.find(x=>x.id===pid);if(!p)return;
   if(t.dataset.edp)return polForm(c,p);
   if(t.dataset.delp)return ask(`Eliminare la polizza ${p.ramo}${p.targa?' '+p.targa:''}?`,()=>save({...c,polizze:c.polizze.filter(x=>x.id!==pid)}));
-  if(t.dataset.ren){const c0=contr(p),nr=addM(p.scadenza||iso(today()),FRAZ[p.frazionamento]||12);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false,pagate:[...paidHist(p).filter(x=>x.scad!==p.scadenza),{scad:p.scadenza,data:iso(today())}]};
+  if(t.dataset.ren){if(!p.scadenza){toast('Prima scrivi la data di scadenza della polizza (Modifica)');return}const nx=nextR(p);return ask(`Segnare come pagata la rata del ${fd(p.scadenza)} di ${p.ramo||'polizza'}${p.targa?' '+p.targa:''}? La prossima scadenza diventa il ${fd(nx)}.`,async()=>{const c=clients.find(x=>x.id===cid0),p=c?.polizze.find(x=>x.id===pid);if(!p)return;const c0=contr(p),nr=nextR(p);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false,pagate:[...paidHist(p).filter(x=>x.scad!==p.scadenza),{scad:p.scadenza,data:iso(today())}]};
     if(!c0||nr>c0){np.decorrenza=c0||p.scadenza;np.scadenzaContratto=addM(c0||p.scadenza,12)}
-    if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)}))toast(nr>c0?`Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Rata pagata, prossima il ${fd(nr)}`)}
+    if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)}))toast(nr>c0?`Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Rata pagata, prossima il ${fd(nr)}`)},'Conferma')}
 });
 $('#lbc').addEventListener('click',()=>$('#lb').close());
 $('#lb').addEventListener('click',e=>{if(e.target.id==='lb')$('#lb').close()});
