@@ -153,6 +153,18 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .itab td.n,.itab th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tscroll{overflow-x:auto}
 .serie{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-6px 0 12px;font-size:14px;color:var(--mute)}
+.helpbtn{position:fixed;right:18px;bottom:18px;z-index:20;width:52px;height:52px;border-radius:50%;border:0;background:var(--green);color:#fff;font:700 24px "Inter Tight",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.helpbtn:hover{background:#0b5a4d}
+#help{width:min(760px,calc(100vw - 24px))}
+#help .hin{padding:22px;display:grid;gap:10px}
+#help details{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#help summary{cursor:pointer;padding:14px 16px;font-weight:600;font-size:17px}
+#help details>div{padding:0 16px 14px;font-size:15px}
+#help ul{margin:6px 0;padding-left:20px}#help li{margin:4px 0}
+#help .go{margin-top:6px;height:38px;font-size:14px}
+.tip{position:fixed;z-index:50;max-width:300px;background:#10201c;border:1px solid rgba(255,255,255,.3);color:#fff;font-size:14px;line-height:1.4;padding:9px 12px;border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.3);pointer-events:none;opacity:0;transition:opacity .12s}
+.tip.on{opacity:1}
+@media print{.helpbtn{display:none}}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 .docs{margin-top:24px}
@@ -194,6 +206,48 @@ dialog h2{font-size:26px;margin-bottom:16px}
 
 <dialog id="lb"><div class="lbin"><div class="dhead"><b id="lbt"></b><div class="acts"><a class="btn" id="lba" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Apri originale</a><button class="btn" id="lbc">Chiudi</button></div></div><img id="lbi" alt=""></div></dialog>
 <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+<dialog id="help"><div class="hin">
+<div class="dhead" style="margin:0"><h2 style="margin:0">Come funziona lo scadenziario</h2><button class="btn" id="helpc">Chiudi</button></div>
+<p class="meta" style="margin:0">Tocca un argomento per aprirlo. Al computer, fermandoti col mouse su un pulsante compare una breve spiegazione.</p>
+<details open><summary>La lista dei clienti e il riquadro "Oggi"</summary><div><ul>
+<li>I clienti sono ordinati per scadenza: prima chi scade prima.</li>
+<li>Colori: <b>rosso</b> scaduta o scade oggi, <b>giallo</b> entro 30 giorni (o manca la data), <b>verde</b> in regola.</li>
+<li>Il riquadro <b>Oggi</b> raccoglie le urgenze: scadenze di oggi, rate scadute da incassare, RCA oltre i 15 giorni, clienti da avvisare e polizze senza data. Tocca un nome per aprire la scheda.</li>
+<li>Cerca per nome, cognome, targa o codice fiscale; i filtri sopra la lista mostrano solo scadute, entro 30 o 60 giorni, in regola, o un broker.</li></ul></div></details>
+<details><summary>Aggiungere un cliente e una polizza</summary><div><ul>
+<li><b>+ Nuovo cliente</b>: servono nome e cognome; puoi inserire subito la prima polizza.</li>
+<li>La <b>scadenza rata</b> è obbligatoria. Nell'annuale è la stessa data della scadenza del contratto; nel semestrale è la prossima rata.</li>
+<li>Scrivi il <b>premio annuo come da polizza</b>: la rata si calcola da sola (annuo diviso il numero di rate). Nel semestrale l'importo della compagnia ha già dentro il 4%.</li>
+<li>Dalla scheda del cliente: <b>+ Polizza</b> per aggiungerne altre, <b>Modifica</b> per correggerle.</li></ul></div></details>
+<details><summary>Promemoria ai clienti</summary><div><ul>
+<li><b>Prepara messaggio</b> (o <b>Promemoria</b> nella scheda) apre il testo già scritto: lo mandi con WhatsApp o email, l'invio lo confermi tu.</li>
+<li>Poi premi <b>Segna come avvisato</b>: nella scheda e nella card compare la spunta verde con la data.</li>
+<li>Se ti sei sbagliato, <b>Annulla</b> toglie l'avviso; se l'avviso aveva spostato la scadenza, la riporta com'era.</li>
+<li>Se la scadenza scritta è vecchia, il programma chiede <b>per quale rata</b> è l'avviso e segna come pagate quelle prima.</li>
+<li>Per l'RCA il messaggio ricorda che la copertura vale fino al 15° giorno dopo la scadenza.</li></ul>
+<button class="btn go" data-go="promemoria">Portami ai promemoria</button></div></details>
+<details><summary>Avvisa in serie</summary><div><ul>
+<li>Apre uno dopo l'altro i messaggi di tutti i clienti da avvisare.</li>
+<li>Per ognuno: premi WhatsApp, invia, torna qui e premi <b>Segna come avvisato e vai al prossimo</b>.</li>
+<li><b>Salta questo cliente</b> passa oltre senza segnarlo; <b>Interrompi la serie</b> si ferma.</li></ul></div></details>
+<details><summary>Rinnova e incassi</summary><div><ul>
+<li><b>Rinnova</b>: la rata attuale è pagata, la scadenza passa alla rata successiva (e il contratto all'anno dopo quando serve). Chiede conferma.</li>
+<li><b>Segna incassata</b>: la rata risulta incassata ma la scadenza resta quella.</li>
+<li><b>Incassi del mese</b>: totale, incassato e da incassare del mese, divisi per compagnia e per broker, con gli arretrati. Con le frecce vedi i mesi prima e dopo; le rate future sono "previste".</li></ul>
+<button class="btn go" data-go="incassi">Portami agli incassi</button></div></details>
+<details><summary>Documenti e scansioni</summary><div><ul>
+<li>Nella scheda del cliente: <b>+ Carica documento</b>, oppure trascina i file nel riquadro Documenti.</li>
+<li>Dal telefono puoi fotografare il cartaceo: con <b>Unisci le foto in un unico PDF</b> le pagine diventano un solo file.</li>
+<li><b>+ Documento</b> sotto una polizza collega il file a quella polizza.</li></ul></div></details>
+<details><summary>Excel</summary><div><ul>
+<li><b>Esporta Excel</b> scarica clienti, polizze e documenti: tienilo come copia di sicurezza.</li>
+<li><b>Importa Excel</b> legge un file con almeno Cognome e Nome; i clienti già presenti si riconoscono e vengono aggiornati. Prima di importare vedi un riepilogo.</li></ul></div></details>
+<details><summary>Lavorare in due</summary><div><ul>
+<li>I dati sono online: quello che uno modifica compare da solo anche all'altro.</li>
+<li>Ognuno entra con la sua email; <b>Esci</b> chiude l'accesso su quel dispositivo.</li></ul></div></details>
+</div></dialog>
+<button class="helpbtn" id="helpb" aria-label="Guida: come funziona" title="">?</button>
+<div class="tip" id="tip" role="tooltip"></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -756,6 +810,43 @@ async function goSupabase(){
   const {data:{session}}=await sb.auth.getSession();
   if(session)startSb(session.user);else if(!sbUser)loginView()}
 setInterval(()=>{if(sb)blobUrls.clear()},6*3600e3);
+/* ---- guida e fumetti ---- */
+$('#helpb').addEventListener('click',()=>$('#help').showModal());
+$('#helpc').addEventListener('click',()=>$('#help').close());
+$('#help').addEventListener('click',e=>{if(e.target.id==='help')$('#help').close();const g=e.target.closest('[data-go]');if(g){$('#help').close();location.hash=g.dataset.go}});
+const TIPS=[['#add','Crea un nuovo cliente; puoi inserire subito anche la prima polizza.'],
+ ['.stat[data-f]','Mostra solo questi clienti. Toccalo di nuovo per tornare a tutti.'],
+ ['#gorem,#gorem2','Apre l’elenco dei clienti da avvisare nei prossimi giorni.'],
+ ['#serie,#serie2','Apre i messaggi dei clienti da avvisare uno dopo l’altro: invii su WhatsApp, segni come avvisato e passi al prossimo.'],
+ ['#goinc','Quanto c’è da incassare nel mese: incassato, da incassare e arretrati, per compagnia e per broker.'],
+ ['#xexp','Scarica un file Excel con clienti, polizze e documenti. Utile come copia di sicurezza.'],
+ ['.filebtn:has(#ximp)','Carica clienti e polizze da un file Excel. Prima di importare vedi un riepilogo.'],
+ ['#brk','Mostra solo i clienti di un broker, o quelli diretti.'],
+ ['#deldemo','Elimina solo i clienti di esempio; quelli inseriti da te restano.'],
+ ['#logout','Chiude l’accesso su questo dispositivo. Per rientrare servono email e password.'],
+ ['[data-ren]','Segna come pagata la rata attuale e porta la scadenza alla rata successiva. Chiede conferma.'],
+ ['[data-remp],[data-rem]','Prepara il messaggio di promemoria, pronto da mandare con WhatsApp o email.'],
+ ['[data-edp]','Correggi i dati di questa polizza.'],['[data-delp]','Elimina questa polizza (chiede conferma).'],
+ ['[data-unsent]','Toglie il segno di avvisato da questa rata. Se l’avviso aveva spostato la scadenza, la riporta com’era.'],
+ ['[data-relink]','L’ultimo avviso era stato registrato su una rata vecchia: lo sposta sulla rata attuale.'],
+ ['[data-incas]','Segna la rata come incassata senza spostare la scadenza. Per passare alla rata successiva usa Rinnova nella scheda.'],
+ ['[data-mese]','Passa a un altro mese.'],
+ ['#addpol','Aggiungi un’altra polizza a questo cliente.'],['#editc','Correggi i dati anagrafici del cliente.'],
+ ['.filebtn:has(#docfile2),.filebtn:has(#docfile),.filebtn:has(input[data-pol])','Carica PDF o foto. Dal telefono puoi fotografare il documento cartaceo.'],
+ ['.chk:has(#docmerge),.chk:has(#f-merge)','Le foto caricate insieme diventano un solo PDF, una pagina per foto.'],
+ ['.chk:has(#f-prem)','Aggiunge al messaggio l’importo della rata.'],
+ ['#ch-copy','Copia il testo per incollarlo dove vuoi (SMS, altra app).'],
+ ['[data-skip]','Passa al cliente successivo senza segnare questo come avvisato.'],
+ ['.rpick','Scegli la rata a cui si riferisce l’avviso: quelle precedenti vengono segnate come pagate.'],
+ ['#helpb','Guida: come funziona lo scadenziario.']];
+if(matchMedia('(hover: hover)').matches){const tip=$('#tip');let tm=null,cur=null;
+  const hide=()=>{clearTimeout(tm);tm=null;cur=null;tip.classList.remove('on')};
+  document.addEventListener('mouseover',e=>{let el=null,txt='';for(const[sel,t]of TIPS){const x=e.target.closest(sel);if(x&&(!el||el.contains(x))){el=x;txt=t}}
+    if(el===cur)return;hide();if(!el)return;cur=el;
+    tm=setTimeout(()=>{if(!cur||!cur.isConnected)return;const host=cur.closest('dialog[open]')||document.body;if(tip.parentNode!==host)host.appendChild(tip);
+      tip.textContent=txt;tip.classList.add('on');const r=cur.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+      let x=Math.min(Math.max(8,r.left+r.width/2-w/2),innerWidth-w-8),y=r.bottom+8;if(y+h>innerHeight-8)y=r.top-h-8;tip.style.left=x+'px';tip.style.top=y+'px'},500)});
+  document.addEventListener('mousedown',hide);document.addEventListener('scroll',hide,true);window.addEventListener('hashchange',hide)}
 render();
 (async()=>{
   if(useSb){goSupabase();return}
