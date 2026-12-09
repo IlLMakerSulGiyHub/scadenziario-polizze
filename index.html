@@ -189,8 +189,12 @@ const FRAZ={Annuale:12,Semestrale:6,Trimestrale:3,Mensile:1};
 const MAGG={Semestrale:0.04};
 const r2=n=>Math.round((Number(n)||0)*100)/100;
 const nRate=f=>12/(FRAZ[f]||12);
-const rataDa=(annuo,f)=>r2((Number(annuo)||0)*(1+(MAGG[f]||0))/nRate(f));
-const annuoDi=p=>Number(p.premioAnnuo)>0?Number(p.premioAnnuo):r2((Number(p.premio)||0)*nRate(p.frazionamento)/(1+(MAGG[p.frazionamento]||0)));
+/* Gli importi delle compagnie hanno GIÀ dentro la maggiorazione del frazionamento:
+   premio annuo = quanto si paga in un anno con quel frazionamento; rata = annuo ÷ numero di rate.
+   MAGG serve solo a mostrare quanto costerebbe pagando annuale. */
+const rataDa=(annuo,f)=>r2((Number(annuo)||0)/nRate(f));
+const annuoDi=p=>Number(p.premioAnnuo)>0?Number(p.premioAnnuo):r2((Number(p.premio)||0)*nRate(p.frazionamento));
+const senzaMagg=(annuo,f)=>r2((Number(annuo)||0)/(1+(MAGG[f]||0)));
 const LS='scadenziario-clienti';
 const blobUrls=new Map();const docUrl=id=>blobUrls.get(id)||(useSb?'data:,':'/_blob/'+encodeURIComponent(id));
 let idb=null,dl=null;const inClaude=!!window.claude;
@@ -306,8 +310,8 @@ function folder(c){
           <div><span>Scadenza rata</span><b>${fd(p.scadenza)}</b></div>
           <div><span>Scadenza contratto</span><b>${fd(contr(p))}</b></div>
           <div><span>Frazionamento</span><b>${esc(p.frazionamento||'Annuale')}</b></div>
-          <div><span>Premio annuo</span><b class="money">${eur(annuoDi(p))}</b></div>
-          <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b>${MAGG[p.frazionamento]?`<small class="meta">incl. +${MAGG[p.frazionamento]*100}% ${esc(p.frazionamento.toLowerCase())}</small>`:''}</div>
+          <div><span>Premio annuo</span><b class="money">${eur(annuoDi(p))}</b>${MAGG[p.frazionamento]?`<small class="meta">incl. ${MAGG[p.frazionamento]*100}% ${esc(p.frazionamento.toLowerCase())} · pagando annuale ${eur(senzaMagg(annuoDi(p),p.frazionamento))}</small>`:''}</div>
+          <div><span>Premio rata</span><b class="money">${eur(p.premio)}</b>${nRate(p.frazionamento)>1?`<small class="meta">${nRate(p.frazionamento)} rate l’anno</small>`:''}</div>
           <div><span>Incasso</span><b>${p.incassata?'Incassata':'Da incassare'}</b></div>
           <div style="grid-column:1/-1"><span>Promemoria al cliente</span>${remInfo(c,p)}${histPanel(p)}</div>
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
@@ -518,15 +522,16 @@ function polFields(p){return `<label>Ramo<select id="f-ramo" name="ramo">${RAMI.
   ${inp('targa','Targa',p.targa)}${inp('compagnia','Compagnia',p.compagnia)}<label>Broker<input id="f-broker" name="broker" list="dl-brk" value="${esc(p.broker)}" placeholder="Vuoto se diretto"><datalist id="dl-brk">${brokers().map(b=>`<option value="${esc(b)}">`).join('')}</datalist></label>${inp('numero','N. polizza',p.numero)}${inp('veicolo','Veicolo / bene assicurato',p.veicolo,'text',1)}
   ${inp('decorrenza','Decorrenza',p.decorrenza,'date')}${inp('scadenza','Scadenza rata *',p.scadenza,'date')}${inp('scadenzaContratto','Scadenza contratto (annuale)',p.scadenzaContratto||(p.scadenza?contr(p):''),'date')}
   <label>Frazionamento<select id="f-frazionamento" name="frazionamento">${Object.keys(FRAZ).map(r=>`<option ${r===(p.frazionamento||'Annuale')?'selected':''}>${r}</option>`).join('')}</select></label>
-  ${inp('premioAnnuo','Premio annuo (€)',p.premio||p.premioAnnuo?annuoDi(p):'','number')}
+  ${inp('premioAnnuo','Premio annuo come da polizza (€)',p.premio||p.premioAnnuo?annuoDi(p):'','number')}
   ${inp('premio','Premio per rata (€)',p.premio,'number')}
   <p class="w meta" id="f-rhint" style="margin:-4px 0 0">${rataHint(p.frazionamento||'Annuale',p.premio||p.premioAnnuo?annuoDi(p):0)}</p>
   <label class="w">Garanzie<textarea id="f-garanzie" name="garanzie">${esc(p.garanzie)}</textarea></label>
   <label class="chk w"><input id="f-incassata" name="incassata" type="checkbox" ${p.incassata?'checked':''}> Premio incassato</label>
   ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label><label class="chk w"><input id="f-merge" type="checkbox" checked> Unisci le foto in un unico PDF</label>`
   :`<p class="w meta" style="margin:0">Per allegare documenti apri la pagina pubblicata su claude.ai.</p>`}`}
-function rataHint(f,annuo){const m=MAGG[f]||0,n=nRate(f);if(!(Number(annuo)>0))return f==='Annuale'?'Annuale: rata unica pari al premio annuo.':`${f}: ${n} rate l’anno${m?`, premio annuo maggiorato del ${m*100}%`:''}.`;
-  const r=rataDa(annuo,f);return f==='Annuale'?`Annuale: una rata da ${eur(r)}.`:`${f}: ${n} rate da ${eur(r)}${m?` (premio annuo ${eur(annuo)} + ${m*100}% = ${eur(r2(annuo*(1+m)))} l’anno)`:''}.`}
+function rataHint(f,annuo){const m=MAGG[f]||0,n=nRate(f);
+  if(!(Number(annuo)>0))return f==='Annuale'?'Annuale: rata unica pari al premio annuo.':`Scrivi il premio annuo come da polizza${m?` (già comprensivo del ${m*100}% ${f.toLowerCase()})`:''}: la rata è il premio diviso ${n}.`;
+  const r=rataDa(annuo,f);return f==='Annuale'?`Annuale: una rata da ${eur(r)}.`:`${f}: ${n} rate da ${eur(r)}${m?` · il premio include già il ${m*100}%: pagando annuale sarebbero ${eur(senzaMagg(annuo,f))}`:''}.`}
 /* il premio per rata si ricalcola da annuo e frazionamento; resta modificabile a mano */
 frm.addEventListener('input',e=>{const n=e.target.name;if(n!=='premioAnnuo'&&n!=='frazionamento')return;const a=Number(String(val('premioAnnuo')).replace(',','.'))||0,f=val('frazionamento')||'Annuale';
   const pr=$('#f-premio');if(pr&&a>0)pr.value=rataDa(a,f).toFixed(2);const h=$('#f-rhint');if(h)h.textContent=rataHint(f,a)});function polForm(c,p){editing={kind:'p',c,p};frm.innerHTML=`<h2>${p?'Modifica polizza':'Nuova polizza'}</h2><div class="fg">${polFields(p||{})}</div><div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Salva</button></div>`;dlg.showModal()}
