@@ -136,6 +136,23 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}
 .btn.dis{opacity:.45;pointer-events:none}
 @media(max-width:820px){.rrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rrow .acts{grid-column:1/-1;justify-content:flex-start}}
+.oggi{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:20px;background:var(--soft);display:grid;gap:10px}
+.oggi h2{font-size:20px}
+.og{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:15px}
+.og>b{margin-right:4px}
+.og .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+.chipc{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;font-size:14px;min-height:32px}
+.chipc:hover{border-color:var(--mute)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.kpi div{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+.kpi span{display:block;color:var(--mute);font-size:14px}
+.kpi b{font:700 26px "Inter Tight",sans-serif}
+.itab{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:22px}
+.itab th,.itab td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.itab th{color:var(--mute);font-weight:600;font-size:13px}
+.itab td.n,.itab th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tscroll{overflow-x:auto}
+.serie{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-6px 0 12px;font-size:14px;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 .docs{margin-top:24px}
@@ -242,7 +259,8 @@ function list(){
     <div class="search"><input id="q" type="search" placeholder="Cerca per nome, cognome o targa" value="${esc(query)}" autocomplete="off" aria-label="Cerca per nome o targa"><button class="btn pri" id="add">+ Nuovo cliente</button></div>
   </div></header>
   <main class="band"><div class="wrap">
-    <div class="tools"><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
+    <div class="tools"><button class="btn" id="goinc">Incassi del mese</button><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
+    ${query?'':oggiPanel()}
     <div class="filters">${F.map(([k,l])=>`<button class="pill ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')}<select id="brk" class="brk ${broker?'on':''}" aria-label="Filtra per broker"><option value="">Tutti i broker</option>${bl.map(b=>`<option value="${esc(b)}" ${b===broker?'selected':''}>${esc(b)}</option>`).join('')}<option value="-" ${broker==='-'?'selected':''}>Senza broker (diretto)</option></select><span class="count">${shown.length} ${shown.length===1?'cliente':'clienti'}, ordinati per scadenza</span></div>
     ${shown.length?`<div class="grid">${shown.map(card).join('')}</div>`:`<div class="empty">${clients.length?'Nessun cliente corrisponde alla ricerca.':(loaded?'Archivio vuoto: aggiungi il primo cliente con “+ Nuovo cliente”.':'Caricamento…')}</div>`}
     <p class="note">${sbUser?`Collegato come ${esc(sbUser.email)} · i dati sono salvati online e si aggiornano su tutti i dispositivi. `:''}${local?(idb?'Versione offline: i dati restano in questo browser, su questo computer. Esporta in Excel di tanto in tanto per averne una copia. ':'Salvataggio non disponibile in questa vista: le modifiche si perdono chiudendo la pagina. '):''}${clients.some(c=>String(c.id).startsWith('demo'))?'I clienti precaricati sono dati di esempio: puoi modificarli o eliminarli.':''}</p>
@@ -385,11 +403,62 @@ function remText(c,p,prem){const d=days(p.scadenza);const rata=(p.frazionamento|
   if(prem&&p.premio)t+=`\nImporto da versare: ${eur(p.premio)}.`;
   if(/^RCA/.test(p.ramo||'')&&d>=-15)t+=`\nLa copertura RCA resta valida fino al 15° giorno successivo alla scadenza: la invitiamo a rinnovare entro quella data.`;
   t+=`\nPer il rinnovo può contattarci o rispondere a questo messaggio.\nCordiali saluti${firma?'\n'+firma:''}`;return t}
+/* ---- riepilogo del mattino ---- */
+function oggiPanel(){const all=[];for(const c of clients)for(const p of c.polizze||[]){if(!p.scadenza)continue;all.push({c,p,d:days(p.scadenza)})}
+  const chip=r=>`<button class="chipc" data-open="${esc(r.c.id)}">${esc(fullName(r.c))}${r.p.targa?' · '+esc(r.p.targa):' · '+esc(r.p.ramo||'')}${r.d<0?` (${-r.d} gg)`:''}</button>`;
+  const lst=(rs,max=8)=>rs.slice(0,max).map(chip).join('')+(rs.length>max?`<span class="meta">+${rs.length-max} altri</span>`:'');
+  const oggi=all.filter(r=>r.d===0),scop=all.filter(r=>/^RCA/.test(r.p.ramo||'')&&r.d<-15&&!r.p.incassata).sort((a,b)=>a.d-b.d),
+    mora=all.filter(r=>r.d<0&&r.d>=-15&&!r.p.incassata).sort((a,b)=>b.d-a.d),avv=remRows(30).filter(r=>!r.sent),miss=clients.filter(c=>(c.polizze||[]).some(p=>!p.scadenza));
+  const g=(col,t,rs,extra='')=>rs.length?`<div class="og"><span class="dot" style="background:${col}"></span><b>${t} (${rs.length})</b>${extra}${lst(rs)}</div>`:'';
+  const body=g('var(--coral)','Scadono oggi',oggi)+g('var(--coral)','Scadute da 1 a 15 giorni, ancora da incassare',mora)
+    +g('#b3261e','RCA scadute da più di 15 giorni: fuori copertura o rata non aggiornata',scop)
+    +(avv.length?`<div class="og"><span class="dot" style="background:var(--amber)"></span><b>Da avvisare nei prossimi 30 giorni: ${avv.length}</b><button class="chipc" id="gorem2">Apri promemoria</button><button class="chipc" id="serie2">Avvisa in serie</button></div>`:'')
+    +(miss.length?`<div class="og"><span class="dot" style="background:var(--amber)"></span><b>Polizze senza data di scadenza (${miss.length})</b>${miss.map(c=>`<button class="chipc" data-open="${esc(c.id)}">${esc(fullName(c))}</button>`).join('')}</div>`:'');
+  return `<section class="oggi"><h2>Oggi, ${today().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})}</h2>${body||'<div class="og">Nessuna urgenza: niente in scadenza oggi e nessuna rata scaduta da incassare.</div>'}</section>`}
+
+/* ---- incassi del mese ---- */
+let incM=iso(today()).slice(0,7);
+const mAdd=(m,k)=>{const[y,mm]=m.split('-').map(Number);const d=new Date(y,mm-1+k,1);return iso(d).slice(0,7)};
+const mName=m=>{const[y,mm]=m.split('-').map(Number);const t=new Date(y,mm-1,1).toLocaleDateString('it-IT',{month:'long',year:'numeric'});return t[0].toUpperCase()+t.slice(1)};
+/* rate di un mese: pagate registrate, rata attuale (incassata o no), rate future previste */
+function rateMese(m){const rows=[];for(const c of clients)for(const p of c.polizze||[]){const imp=Number(p.premio)||0,seen=new Set();
+    for(const x of paidHist(p))if((x.scad||'').startsWith(m)&&!seen.has(x.scad)){seen.add(x.scad);rows.push({c,p,scad:x.scad,imp,st:'inc'})}
+    let s=p.scadenza;for(let i=0;s&&i<60&&s.slice(0,7)<=m;i++){if(s.startsWith(m)&&!seen.has(s)){seen.add(s);rows.push({c,p,scad:s,imp,st:s===p.scadenza?(p.incassata?'inc':'da'):'prev'})}s=nextR({...p,scadenza:s})}}
+  return rows.sort((a,b)=>a.scad.localeCompare(b.scad)||fullName(a.c).localeCompare(fullName(b.c)))}
+function incassi(){const rows=rateMese(incM),sum=f=>r2(rows.filter(f).reduce((s,r)=>s+r.imp,0));
+  const tot=sum(()=>true),inc=sum(r=>r.st==='inc'),da=sum(r=>r.st!=='inc');
+  const arr=[];if(incM===iso(today()).slice(0,7))for(const c of clients)for(const p of c.polizze||[])if(p.scadenza&&p.scadenza<incM+'-01'&&!p.incassata)arr.push({c,p});
+  const arrTot=r2(arr.reduce((s,x)=>s+(Number(x.p.premio)||0),0));
+  const grp=key=>{const m=new Map();for(const r of rows){const k=key(r)||'—';const g=m.get(k)||{n:0,t:0,i:0};g.n++;g.t+=r.imp;if(r.st==='inc')g.i+=r.imp;m.set(k,g)}return [...m].sort((a,b)=>b[1].t-a[1].t)};
+  const tab=(t,k)=>{const g=grp(k);return g.length?`<h2 style="font-size:20px;margin:0 0 8px">${t}</h2><div class="tscroll"><table class="itab"><thead><tr><th>${t==='Per compagnia'?'Compagnia':'Broker'}</th><th class="n">Rate</th><th class="n">Totale</th><th class="n">Incassato</th><th class="n">Da incassare</th></tr></thead><tbody>${g.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="n">${v.n}</td><td class="n">${eur(v.t)}</td><td class="n">${eur(v.i)}</td><td class="n">${eur(v.t-v.i)}</td></tr>`).join('')}</tbody></table></div>`:''};
+  const ST={inc:['ok','Incassata'],da:['soon','Da incassare'],prev:['soon','Prevista']};
+  $('#app').innerHTML=`<header class="top band"><div class="wrap"><button class="back" id="back">← Tutti i clienti</button>
+    <div class="fhead"><div><h1>Incassi · ${esc(mName(incM))}</h1><p class="sub">Rate con scadenza nel mese: incassate, da incassare e previste</p></div>
+    <div class="acts"><button class="btn" data-mese="-1">← Mese prima</button>${incM!==iso(today()).slice(0,7)?'<button class="btn" data-mese="0">Mese corrente</button>':''}<button class="btn" data-mese="1">Mese dopo →</button></div></div></div></header>
+  <main class="band"><div class="wrap">
+    <div class="kpi"><div><span>Totale rate del mese</span><b class="money">${eur(tot)}</b><span>${rows.length} ${rows.length===1?'rata':'rate'}</span></div><div><span>Incassato</span><b class="money">${eur(inc)}</b></div><div><span>Da incassare</span><b class="money">${eur(da)}</b></div>${arr.length?`<div><span>Arretrati dei mesi precedenti</span><b class="money">${eur(arrTot)}</b><span>${arr.length===1?'1 rata non incassata':arr.length+' rate non incassate'}</span></div>`:''}</div>
+    ${tab('Per compagnia',r=>(r.p.compagnia||'').trim().toUpperCase())}${tab('Per broker',r=>(r.p.broker||'').trim()||'Diretto')}
+    <h2 style="font-size:20px;margin:0 0 8px">Rate del mese</h2>
+    ${rows.length?`<div class="rlist">${rows.map(r=>{const[s,l]=ST[r.st];return `<div class="rrow">
+      <div><b>${esc(fullName(r.c))}</b><span class="meta">${esc(r.p.ramo||'Polizza')}${r.p.targa?' · '+esc(r.p.targa):''}</span></div>
+      <div><b>${esc(r.p.compagnia||'—')}</b><span class="meta">${esc(r.p.broker||'Diretto')} · ${esc(r.p.frazionamento||'Annuale')}</span></div>
+      <div><b class="money">${eur(r.imp)}</b><span class="meta">${fd(r.scad)} · <span class="badge b-${s}">${l}</span></span></div>
+      <div class="acts">${r.st==='da'?`<button class="btn" data-incas="${esc(rkey(r.c,r.p))}">Segna incassata</button>`:''}<button class="btn" data-open="${esc(r.c.id)}">Apri</button></div></div>`}).join('')}</div>`
+    :'<div class="empty">Nessuna rata con scadenza in questo mese.</div>'}
+    ${arr.length?`<h2 style="font-size:20px;margin:22px 0 8px">Arretrati</h2><div class="og">${arr.map(x=>`<button class="chipc" data-open="${esc(x.c.id)}">${esc(fullName(x.c))} · ${fd(x.p.scadenza)} · ${eur(x.p.premio)}</button>`).join('')}</div>`:''}
+    <p class="note">"Prevista" è una rata futura calcolata dal frazionamento. Le rate già pagate compaiono come incassate se sono state segnate con "Rinnova" o con il promemoria.</p>
+  </div></main>`}
+
+/* ---- promemoria in serie ---- */
+let serie=null,premOn=false;
+function startSerie(){const rows=remRows(remWin||30).filter(r=>!r.sent);if(!rows.length){toast('Nessun cliente da avvisare');return}serie={keys:rows.map(r=>rkey(r.c,r.p)),i:0,fatti:0};nextSerie()}
+function nextSerie(){while(serie&&serie.i<serie.keys.length){const[cid,pid]=serie.keys[serie.i].split('|');const c=clients.find(x=>x.id===cid),p=c&&(c.polizze||[]).find(x=>x.id===pid);if(c&&p&&!sentFor(p)){remForm(c,p);return}serie.i++}
+  if(serie){toast(`Serie finita: ${serie.fatti} ${serie.fatti===1?'cliente avvisato':'clienti avvisati'}`);serie=null;render()}}
 function reminders(){const rows=remRows(remWin).filter(r=>remAll||!r.sent);const tot=remRows(remWin);
   $('#app').innerHTML=`<header class="top band"><div class="wrap"><button class="back" id="back">← Tutti i clienti</button>
     <div class="fhead"><div><h1>Promemoria scadenze</h1><p class="sub">${tot.filter(r=>!r.sent).length} da avvisare · ${tot.filter(r=>r.sent).length} già avvisati, nei prossimi ${remWin} giorni e scaduti da meno di 30</p></div></div></div></header>
   <main class="band"><div class="wrap">
-    <div class="rwin">${[15,30,60].map(n=>`<button class="pill ${remWin===n?'on':''}" data-win="${n}">Entro ${n} giorni</button>`).join('')}<button class="pill ${remAll?'on':''}" id="remall">${remAll?'Nascondi già avvisati':'Mostra anche già avvisati'}</button></div>
+    <div class="rwin">${[15,30,60].map(n=>`<button class="pill ${remWin===n?'on':''}" data-win="${n}">Entro ${n} giorni</button>`).join('')}${tot.some(r=>!r.sent)?`<button class="btn pri" id="serie" style="margin-left:auto">Avvisa in serie (${tot.filter(r=>!r.sent).length})</button>`:''}<button class="pill ${remAll?'on':''}" id="remall">${remAll?'Nascondi già avvisati':'Mostra anche già avvisati'}</button></div>
     ${rows.length?`<div class="rlist">${rows.map(({c,p,d,sent})=>{const[s,l]=status(d);return `<div class="rrow">
       <div><b>${esc(fullName(c))}</b><span class="meta">${esc(c.telefono||'nessun telefono')}${c.email?' · '+esc(c.email):''}</span></div>
       <div><b>${esc(p.ramo||'Polizza')}</b> ${plate(p.targa)}<span class="meta">${esc(p.compagnia||'')}${p.broker?' · '+esc(p.broker):''}</span></div>
@@ -403,24 +472,24 @@ function remForm(c,p0){const ph=phoneIntl(c.telefono);
   /* se la scadenza scritta è passata da più di 30 giorni, l'avviso riguarda quasi certamente una rata successiva: si sceglie quale */
   const rr=rateFino(p0),stale=days(p0.scadenza)<-30&&rr.length>1;let p={...p0,scadenza:stale?rataInScad(p0):p0.scadenza};
   editing={kind:'r',c,p:p0,scad:p.scadenza};
-  frm.innerHTML=`<h2>Promemoria a ${esc(fullName(c))}</h2>
+  frm.innerHTML=`${serie?`<div class="serie"><span>Avviso in serie: cliente ${serie.i+1} di ${serie.keys.length}</span><button class="linkbtn" type="button" data-skip>Salta questo cliente →</button></div>`:''}<h2>Promemoria a ${esc(fullName(c))}</h2>
   <p class="meta" style="margin:-8px 0 14px">${esc(p.ramo||'Polizza')}${p.targa?' · '+esc(p.targa):''} · scadenza <span id="r-scad">${fd(p.scadenza)}</span></p>
   ${stale?`<div class="rpick"><label for="f-rata"><b>Per quale rata è questo avviso?</b></label><select id="f-rata">${rr.map(s=>`<option value="${s}" ${s===p.scadenza?'selected':''}>Rata del ${fd(s)}${days(s)<0?` (scaduta da ${-days(s)} gg)`:days(s)===0?' (oggi)':` (tra ${days(s)} gg)`}</option>`).join('')}</select>
     <span class="meta" id="r-note">Nell’app la scadenza è ancora il ${fd(p0.scadenza)}. Se scegli una rata successiva, quelle precedenti vengono segnate come pagate e la scadenza si aggiorna.</span></div>`:''}
   <div class="fg"><label class="w">Firma dell'agenzia<input id="f-firma" value="${esc(firma)}" placeholder="Es. Agenzia Rossi Assicurazioni · 081 555 0100"></label>
-  <label class="chk w"><input id="f-prem" type="checkbox"> Indica l'importo del premio nel messaggio</label>
+  <label class="chk w"><input id="f-prem" type="checkbox" ${premOn?'checked':''}> Indica l'importo del premio nel messaggio</label>
   <label class="w">Messaggio<textarea id="f-msg" class="rmsg"></textarea></label></div>
   <div class="ch"><a class="btn wa ${ph?'':'dis'}" id="ch-wa" target="_blank" rel="noopener">WhatsApp${ph?'':' (manca il numero)'}</a>
     <a class="btn ${c.email?'':'dis'}" id="ch-mail" target="_blank" rel="noopener">Email${c.email?'':' (manca l\'indirizzo)'}</a>
     <button class="btn" type="button" id="ch-copy">Copia testo</button></div>
   <p class="meta" style="margin:10px 0 0">${c.telefono?'Telefono '+esc(c.telefono):''}${c.email?(c.telefono?' · ':'')+'Email '+esc(c.email):''}</p>
   <div class="err" id="err"></div>
-  <div class="dact"><button class="btn" type="button" data-close>Chiudi</button><button class="btn pri" value="ok">Segna come avvisato</button></div>`;
+  <div class="dact"><button class="btn" type="button" data-close>${serie?'Interrompi la serie':'Chiudi'}</button><button class="btn pri" value="ok">${serie?'Segna come avvisato e vai al prossimo':'Segna come avvisato'}</button></div>`;
   const upd=(regen)=>{if(regen)$('#f-msg').value=remText(c,p,$('#f-prem').checked);const m=$('#f-msg').value;
     $('#ch-wa').href=`https://wa.me/${ph}?text=${encodeURIComponent(m)}`;$('#ch-mail').href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent('Promemoria scadenza polizza '+(p.ramo||'')+(p.targa?' '+p.targa:''))}&body=${encodeURIComponent(m)}`};
   upd(true);
   $('#f-rata')?.addEventListener('change',e=>{p={...p0,scadenza:e.target.value};editing.scad=p.scadenza;$('#r-scad').textContent=fd(p.scadenza);upd(true)});
-  $('#f-prem').addEventListener('change',()=>upd(true));$('#f-msg').addEventListener('input',()=>upd(false));
+  $('#f-prem').addEventListener('change',()=>{premOn=$('#f-prem').checked;upd(true)});$('#f-msg').addEventListener('input',()=>upd(false));
   $('#f-firma').addEventListener('change',e=>{firma=e.target.value.trim();upd(true);saveFirma()});
   $('#ch-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#f-msg').value);$('#ch-copy').textContent='Copiato'}catch{$('#f-msg').select();$('#err').textContent='Copia non consentita: il testo è selezionato, usa Ctrl+C.'}});
   for(const id of ['ch-wa','ch-mail'])$('#'+id).addEventListener('click',()=>{editing.canale=id==='ch-wa'?'WhatsApp':'Email'});
@@ -497,7 +566,7 @@ async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la conne
   editing={kind:'x',fn:async()=>{let i=0;for(const c of out){i++;if(i%10===0)toast(`Importazione ${i} di ${out.length}…`);if(!await save(c,true))break}render();toast(`Importati ${out.length} clienti`)}};
   frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li></ul><p class="meta">I clienti già presenti si riconoscono da ID, codice fiscale o nome e cognome. Documenti e note esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
 function render(){pendingRender=false;if(useSb&&!sbUser){if(sb)loginView();return}
-  if(location.hash==='#promemoria'){upMsg='';reminders();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
+  if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
 /* ridisegna solo se l'utente non sta scrivendo o non ha una finestra aperta */
 function softRender(){const a=document.activeElement;if(document.querySelector('dialog[open]')||a&&a.matches('input,textarea,select')&&a.id!=='q'){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)softRender()},300));
@@ -545,13 +614,14 @@ function ask(text,fn,ok='Elimina'){editing={kind:'x',fn};frm.innerHTML=`<h2>Conf
 const val=n=>{const e=frm.querySelector(`[name="${n}"]`);return !e?'':e.type==='checkbox'?e.checked:e.value.trim()};
 function readPol(old){return {...(old||{}),id:old?.id||'p'+Date.now().toString(36),ramo:val('ramo'),targa:norm(val('targa')),compagnia:val('compagnia'),broker:val('broker'),numero:val('numero'),veicolo:val('veicolo'),decorrenza:val('decorrenza'),scadenza:val('scadenza'),scadenzaContratto:val('scadenzaContratto'),frazionamento:val('frazionamento'),premio:Number(String(val('premio')).replace(',','.'))||0,premioAnnuo:Number(String(val('premioAnnuo')).replace(',','.'))||0,garanzie:val('garanzie'),incassata:val('incassata')}}
 
-frm.addEventListener('click',e=>{if(e.target.closest('[data-close]'))dlg.close()});
+frm.addEventListener('click',e=>{if(e.target.closest('[data-close]')){serie=null;dlg.close()}if(e.target.closest('[data-skip]')&&serie){serie.i++;dlg.close();nextSerie()}});
+dlg.addEventListener('cancel',()=>{serie=null});
 frm.addEventListener('keydown',e=>{if(e.key==='Enter'&&editing?.kind==='r'&&e.target.matches('input'))e.preventDefault()});
 frm.addEventListener('submit',async e=>{
   
   e.preventDefault();const ed=editing;
   if(ed.kind==='x'){dlg.close();ed.fn();return}
-  if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();if(await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.scad||ed.p.scadenza,canale:ed.canale||''}))toast(`${fullName(ed.c)} segnato come avvisato per la rata del ${fd(ed.scad||ed.p.scadenza)}`);return}
+  if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();const ok=await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.scad||ed.p.scadenza,canale:ed.canale||''});if(ok)toast(`${fullName(ed.c)} segnato come avvisato per la rata del ${fd(ed.scad||ed.p.scadenza)}`);if(serie){if(ok)serie.fatti++;serie.i++;nextSerie()}return}
   if(ed.kind==='c'){
     if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
     if(!ed.c&&!val('scadenza')&&(val('targa')||val('compagnia')||val('numero')||val('scadenzaContratto')||$('#f-files')?.files?.length)){$('#err').textContent='Per la polizza serve la data di scadenza della rata (nell’annuale è la stessa della scadenza del contratto).';$('#f-scadenza').focus();return}
@@ -572,7 +642,11 @@ document.addEventListener('click',async e=>{
   if(t.id==='xexp'){exportXlsx();return}
   if(t.id==='logout'){return ask('Uscire dallo scadenziario? Per rientrare serviranno email e password.',async()=>{await sb.auth.signOut()},'Esci')}
   if(t.id==='deldemo'){const d=clients.filter(c=>String(c.id).startsWith('demo'));return ask(`Eliminare i ${d.length} clienti di esempio? I clienti inseriti da te restano.`,async()=>{for(const c of d)await remove(c.id,true);location.hash='';render();toast('Clienti di esempio eliminati')})}
-  if(t.id==='gorem'){location.hash='promemoria';return}
+  if(t.id==='gorem'||t.id==='gorem2'){location.hash='promemoria';return}
+  if(t.id==='serie'||t.id==='serie2'){if(t.id==='serie2')remWin=30;startSerie();return}
+  if(t.id==='goinc'){location.hash='incassi';return}
+  if(t.dataset.mese){incM=t.dataset.mese==='0'?iso(today()).slice(0,7):mAdd(incM,+t.dataset.mese);incassi();return}
+  if(t.dataset.incas){const[cid,pid]=t.dataset.incas.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,incassata:true}:x)},true)){incassi();toast('Rata segnata come incassata')}return}
   if(t.dataset.win){remWin=+t.dataset.win;reminders();return}
   if(t.id==='remall'){remAll=!remAll;reminders();return}
   if(t.dataset.rem||t.dataset.remp){const[cid,pid]=(t.dataset.rem||t.dataset.remp).split('|');const c=clients.find(x=>x.id===cid),p=c&&(c.polizze||[]).find(x=>x.id===pid);if(p)remForm(c,p);return}
