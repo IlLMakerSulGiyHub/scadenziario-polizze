@@ -240,7 +240,7 @@ dialog h2{font-size:26px;margin-bottom:16px}
 <button class="btn go" data-go="incassi">Portami agli incassi</button></div></details>
 <details><summary>Documenti e scansioni</summary><div><ul>
 <li>Nella scheda del cliente: <b>+ Carica documento</b>, oppure trascina i file nel riquadro Documenti.</li>
-<li>Dal telefono puoi fotografare il cartaceo: con <b>Unisci le foto in un unico PDF</b> le pagine diventano un solo file.</li>
+<li>Dal telefono puoi fotografare il cartaceo: ogni foto viene salvata come file a sé.</li>
 <li><b>+ Documento</b> sotto una polizza collega il file a quella polizza.</li></ul></div></details>
 <details><summary>Excel</summary><div><ul>
 <li><b>Esporta Excel</b> scarica clienti, polizze e documenti: tienilo come copia di sicurezza.</li>
@@ -411,8 +411,7 @@ function docsPanel(c){const d=[...(c.documenti||[])].sort((a,b)=>(b.data||'').lo
   return `<section class="panel docs" id="docs"><div class="dhead"><h2 style="margin:0">Documenti e scansioni</h2><span class="meta">${d.length} ${d.length===1?'file':'file'}</span></div>
   ${assets?`<div class="drop" id="drop"><select id="doccat" aria-label="Tipo di documento">${CAT.map(x=>`<option>${esc(x)}</option>`).join('')}</select>
     <span class="btn pri filebtn">Carica file o foto<input id="docfile" type="file" multiple accept="image/*,application/pdf"></span>
-    <label class="chk"><input id="docmerge" type="checkbox" checked> Unisci le foto in un unico PDF</label>
-    <span class="upmsg" id="upmsg">${esc(upMsg||'PDF, JPG o PNG, fino a 20 MB. Puoi anche trascinare i file qui. Dal telefono puoi fotografare il documento cartaceo: le pagine fotografate insieme diventano un solo PDF.')}</span></div>`
+    <span class="upmsg" id="upmsg">${esc(upMsg||'PDF, JPG o PNG, fino a 20 MB. Puoi anche trascinare i file qui. Dal telefono puoi fotografare il documento cartaceo.')}</span></div>`
   :`<p class="meta">Il caricamento non è disponibile in questa vista: serve il permesso di modifica sulla pagina o la versione offline.</p>`}
   ${d.length?`<div class="dgrid">${d.map(x=>{const img=String(x.ct||'').startsWith('image/');const u=docUrl(x.id);return `<div class="doc">
     ${img?`<button class="thumb" data-view="${esc(x.id)}" aria-label="Anteprima ${esc(x.nome)}"><img src="${u}" alt="" loading="lazy"></button>`:`<a class="thumb" href="${u}" target="_blank" rel="noopener"><span class="pdf"><span>PDF<small>${x.pagine?esc(x.pagine)+' pagine':'documento'}</small></span></span></a>`}
@@ -423,20 +422,13 @@ function setUp(m){upMsg=m;const e=$('#upmsg');if(e)e.textContent=m}
 async function shrink(f){const bm=await createImageBitmap(f);const k=Math.min(1,2200/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);
   const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(bm,0,0,cv.width,cv.height);
   const blob=await new Promise((r,j)=>cv.toBlob(b=>b?r(b):j(new Error('jpeg')),'image/jpeg',.85));return {blob,cv,w:cv.width,h:cv.height}}
-function loadPdfLib(){return window.jspdf?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
-async function toPdf(imgs){await loadPdfLib();let pdf=null;
-  for(let i=0;i<imgs.length;i++){setUp(`Preparo il PDF: pagina ${i+1} di ${imgs.length}…`);const r=await shrink(imgs[i]);const W=595,H=Math.round(595*r.h/r.w);
-    if(!pdf)pdf=new window.jspdf.jsPDF({unit:'pt',format:[W,H],orientation:H>=W?'p':'l'});else pdf.addPage([W,H],H>=W?'p':'l');
-    pdf.addImage(r.cv.toDataURL('image/jpeg',.85),'JPEG',0,0,W,H)}
-  return pdf.output('blob')}
 async function uploadFiles(cid,files,o={}){if(!assets||!files.length)return;
-  const cat=o.cat||$('#doccat')?.value||'Altro',merge=o.merge??$('#docmerge')?.checked??true,pol=o.pol;const stamp=iso(today());
+  const cat=o.cat||$('#doccat')?.value||'Altro',pol=o.pol;const stamp=iso(today());
   const imgs=files.filter(f=>f.type.startsWith('image/')),pdfs=files.filter(f=>f.type==='application/pdf'),bad=files.length-imgs.length-pdfs.length;
   const jobs=[];
   try{
-    if(merge&&imgs.length>1)jobs.push({blob:await toPdf(imgs),type:'application/pdf',nome:`${cat} (scansione ${stamp.split('-').reverse().join('-')}).pdf`,pagine:imgs.length});
-    else for(const f of imgs){let b=f,t=f.type;if(f.size>1.5e6||!/^image\/(png|jpeg|gif|webp)$/.test(f.type)){try{b=(await shrink(f)).blob;t='image/jpeg'}catch{}}jobs.push({blob:b,type:t,nome:f.name||'foto.jpg'})}
-  }catch{setUp('Non sono riuscito a preparare le immagini. Riprova senza "Unisci in PDF".');return}
+    for(const f of imgs){let b=f,t=f.type;if(f.size>1.5e6||!/^image\/(png|jpeg|gif|webp)$/.test(f.type)){try{b=(await shrink(f)).blob;t='image/jpeg'}catch{}}jobs.push({blob:b,type:t,nome:f.name||'foto.jpg'})}
+  }catch{setUp('Non sono riuscito a preparare le immagini. Riprova.');return}
   pdfs.forEach(f=>jobs.push({blob:f,type:'application/pdf',nome:f.name}));
   const added=[];
   for(let i=0;i<jobs.length;i++){const j=jobs[i];setUp(`Caricamento ${i+1} di ${jobs.length}: ${j.nome}…`);
@@ -445,7 +437,7 @@ async function uploadFiles(cid,files,o={}){if(!assets||!files.length)return;
   const c=clients.find(x=>x.id===cid);
   if(added.length&&c){const ok=await save({...c,documenti:[...(c.documenti||[]),...added]});if(ok)toast(added.length===1?'Documento caricato':added.length+' documenti caricati');setUp(ok?`${added.length===1?'1 documento caricato':added.length+' documenti caricati'}${bad?` · ${bad} file ignorati (solo PDF e immagini)`:''}.`:'Salvataggio non riuscito.')}
   else if(bad&&!added.length)setUp('Formato non supportato: carica PDF o immagini.')}
-function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.addEventListener('change',()=>{const f=[...i.files];i.value='';uploadFiles(c.id,f,{cat:'Polizza firmata',merge:true,pol:i.dataset.pol})}));
+function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.addEventListener('change',()=>{const f=[...i.files];i.value='';uploadFiles(c.id,f,{cat:'Polizza firmata',pol:i.dataset.pol})}));
   const i2=$('#docfile2');if(i2)i2.addEventListener('change',()=>{const f=[...i2.files];i2.value='';$('#docs')?.scrollIntoView({behavior:'smooth'});uploadFiles(c.id,f)});
   const inp=$('#docfile'),dr=$('#drop');if(!inp)return;
   inp.addEventListener('change',()=>{const f=[...inp.files];inp.value='';uploadFiles(c.id,f)});
@@ -678,7 +670,7 @@ function polFields(p){return `<label>Ramo<select id="f-ramo" name="ramo">${RAMI.
   <p class="w meta" id="f-rhint" style="margin:-4px 0 0">${rataHint(p.frazionamento||'Annuale',p.premio||p.premioAnnuo?annuoDi(p):0)}</p>
   <label class="w">Garanzie<textarea id="f-garanzie" name="garanzie">${esc(p.garanzie)}</textarea></label>
   <label class="chk w"><input id="f-incassata" name="incassata" type="checkbox" ${p.incassata?'checked':''}> Premio incassato</label>
-  ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label><label class="chk w"><input id="f-merge" type="checkbox" checked> Unisci le foto in un unico PDF</label>`
+  ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label>`
   :`<p class="w meta" style="margin:0">Per allegare documenti apri la pagina pubblicata su claude.ai.</p>`}`}
 function rataHint(f,annuo){const m=MAGG[f]||0,n=nRate(f);
   if(!(Number(annuo)>0))return f==='Annuale'?'Annuale: rata unica pari al premio annuo.':`Scrivi il premio annuo come da polizza${m?` (già comprensivo del ${m*100}% ${f.toLowerCase()})`:''}: la rata è il premio diviso ${n}.`;
@@ -702,14 +694,14 @@ frm.addEventListener('submit',async e=>{
     if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
     if(!ed.c&&!val('scadenza')&&(val('targa')||val('compagnia')||val('numero')||val('scadenzaContratto')||$('#f-files')?.files?.length)){$('#err').textContent='Per la polizza serve la data di scadenza della rata (nell’annuale è la stessa della scadenza del contratto).';$('#f-scadenza').focus();return}
     const c={...(ed.c&&clients.find(x=>x.id===ed.c.id)||ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
-    const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
+    const fl=[...($('#f-files')?.files||[])];
     if(!ed.c&&(val('scadenza')||val('targa')||val('compagnia')||fl.length))c.polizze=[readPol()];
-    dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(fl.length&&c.polizze[0])uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:c.polizze[0].id})}return}
+    dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(fl.length&&c.polizze[0])uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:c.polizze[0].id})}return}
   if(ed.kind==='p'){
     if(!val('scadenza')){$('#err').textContent='La data di scadenza è obbligatoria.';return}
     const c0=clients.find(x=>x.id===ed.c.id)||ed.c,p=readPol((c0.polizze||[]).find(x=>x.id===ed.p?.id)||ed.p);const c={...c0,polizze:ed.p?c0.polizze.map(x=>x.id===p.id?p:x):[...(c0.polizze||[]),p]};
-    const fl=[...($('#f-files')?.files||[])],mg=$('#f-merge')?.checked;
-    dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)uploadFiles(c.id,fl,{cat:'Polizza firmata',merge:mg,pol:p.id})}}
+    const fl=[...($('#f-files')?.files||[])];
+    dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:p.id})}}
 });
 
 document.addEventListener('click',async e=>{
@@ -857,7 +849,6 @@ const TIPS=[['#add','Crea un nuovo cliente; puoi inserire subito anche la prima 
  ['[data-mese]','Passa a un altro mese.'],
  ['#addpol','Aggiungi un’altra polizza a questo cliente.'],['#editc','Correggi i dati anagrafici del cliente.'],
  ['.filebtn:has(#docfile2),.filebtn:has(#docfile),.filebtn:has(input[data-pol])','Carica PDF o foto. Dal telefono puoi fotografare il documento cartaceo.'],
- ['.chk:has(#docmerge),.chk:has(#f-merge)','Le foto caricate insieme diventano un solo PDF, una pagina per foto.'],
  ['.chk:has(#f-prem)','Aggiunge al messaggio l’importo della rata.'],
  ['#ch-copy','Copia il testo per incollarlo dove vuoi (SMS, altra app).'],
  ['[data-skip]','Passa al cliente successivo senza segnare questo come avvisato.'],
