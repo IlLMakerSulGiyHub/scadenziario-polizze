@@ -423,7 +423,7 @@ function folder(c){
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
         </div>
         ${(()=>{const pd2=(c.documenti||[]).filter(d=>d.pol===p.id);return pd2.length?`<div class="poldocs"><span>Documenti</span>${pd2.map(d=>`<a href="${docUrl(d.id)}" target="_blank" rel="noopener">${esc(d.cat||'Documento')}${String(d.ct).includes('pdf')?' (PDF)':''}</a>`).join('')}</div>`:''})()}
-        <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
+        <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span><span class="btn filebtn">+ Quietanza<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" data-cat="Quietanza" aria-label="Carica quietanza della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
       </article>`}).join(''):'<div class="empty">Nessuna polizza. Aggiungila con “+ Polizza”.</div>'}
       <div class="tot"><span>Premi annui totali</span><b class="money">${eur(annuo)}</b></div>
     </section>
@@ -462,7 +462,7 @@ async function uploadFiles(cid,files,o={}){if(!assets||!files.length)return;
   const c=clients.find(x=>x.id===cid);
   if(added.length&&c){const ok=await save({...c,documenti:[...(c.documenti||[]),...added]});if(ok)toast(added.length===1?'Documento caricato':added.length+' documenti caricati');setUp(ok?`${added.length===1?'1 documento caricato':added.length+' documenti caricati'}${bad?` · ${bad} file ignorati (solo PDF e immagini)`:''}.`:'Salvataggio non riuscito.')}
   else if(bad&&!added.length)setUp('Formato non supportato: carica PDF o immagini.')}
-function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.addEventListener('change',()=>{const f=[...i.files];i.value='';uploadFiles(c.id,f,{cat:'Polizza firmata',pol:i.dataset.pol})}));
+function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.addEventListener('change',()=>{const f=[...i.files];i.value='';uploadFiles(c.id,f,{cat:i.dataset.cat||'Polizza firmata',pol:i.dataset.pol})}));
   const i2=$('#docfile2');if(i2)i2.addEventListener('change',()=>{const f=[...i2.files];i2.value='';$('#docs')?.scrollIntoView({behavior:'smooth'});uploadFiles(c.id,f)});
   const inp=$('#docfile'),dr=$('#drop');if(!inp)return;
   inp.addEventListener('change',()=>{const f=[...inp.files];inp.value='';uploadFiles(c.id,f)});
@@ -695,7 +695,8 @@ function polFields(p){return `<label>Ramo<select id="f-ramo" name="ramo">${RAMI.
   <p class="w meta" id="f-rhint" style="margin:-4px 0 0">${rataHint(p.frazionamento||'Annuale',p.premio||p.premioAnnuo?annuoDi(p):0)}</p>
   <label class="w">Garanzie<textarea id="f-garanzie" name="garanzie">${esc(p.garanzie)}</textarea></label>
   <label class="chk w"><input id="f-incassata" name="incassata" type="checkbox" ${p.incassata?'checked':''}> Premio incassato</label>
-  ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label>`
+  ${assets?`<label class="w">Documenti della polizza (PDF o foto del cartaceo)<input id="f-files" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label>
+  <label class="w">Quietanza (PDF o foto)<input id="f-quiet" type="file" multiple accept="image/*,application/pdf" style="height:auto;padding:10px 12px"></label>`
   :`<p class="w meta" style="margin:0">Per allegare documenti apri la pagina pubblicata su claude.ai.</p>`}`}
 function rataHint(f,annuo){const m=MAGG[f]||0,n=nRate(f);
   if(!(Number(annuo)>0))return f==='Annuale'?'Annuale: rata unica pari al premio annuo.':`Scrivi il premio annuo come da polizza${m?` (già comprensivo del ${m*100}% ${f.toLowerCase()})`:''}: la rata è il premio diviso ${n}.`;
@@ -717,16 +718,16 @@ frm.addEventListener('submit',async e=>{
   if(ed.kind==='r'){if(e.submitter?.value!=='ok')return;dlg.close();const ok=await markSent(rkey(ed.c,ed.p),{data:iso(today()),scad:ed.scad||ed.p.scadenza,canale:ed.canale||''});if(ok)toast(`${fullName(ed.c)} segnato come avvisato per la rata del ${fd(ed.scad||ed.p.scadenza)}`);if(serie){if(ok)serie.fatti++;serie.i++;nextSerie()}return}
   if(ed.kind==='c'){
     if(!val('cognome')||!val('nome')){$('#err').textContent='Inserisci almeno nome e cognome.';return}
-    if(!ed.c&&!val('scadenza')&&(val('targa')||val('compagnia')||val('numero')||val('scadenzaContratto')||$('#f-files')?.files?.length)){$('#err').textContent='Per la polizza serve la data di scadenza della rata (nell’annuale è la stessa della scadenza del contratto).';$('#f-scadenza').focus();return}
+    if(!ed.c&&!val('scadenza')&&(val('targa')||val('compagnia')||val('numero')||val('scadenzaContratto')||$('#f-files')?.files?.length||$('#f-quiet')?.files?.length)){$('#err').textContent='Per la polizza serve la data di scadenza della rata (nell’annuale è la stessa della scadenza del contratto).';$('#f-scadenza').focus();return}
     const c={...(ed.c&&clients.find(x=>x.id===ed.c.id)||ed.c||{id:uid(),polizze:[],note:''}),cognome:val('cognome'),nome:val('nome'),cf:norm(val('cf')),nascita:val('nascita'),telefono:val('telefono'),email:val('email'),indirizzo:val('indirizzo'),patente:val('patente')};
-    const fl=[...($('#f-files')?.files||[])];
-    if(!ed.c&&(val('scadenza')||val('targa')||val('compagnia')||fl.length))c.polizze=[readPol()];
-    dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(fl.length&&c.polizze[0])uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:c.polizze[0].id})}return}
+    const fl=[...($('#f-files')?.files||[])],fq=[...($('#f-quiet')?.files||[])];
+    if(!ed.c&&(val('scadenza')||val('targa')||val('compagnia')||fl.length||fq.length))c.polizze=[readPol()];
+    dlg.close();if(await save(c)){toast('Cliente salvato');if(!ed.c)open(c.id);if(c.polizze[0]){const pid=c.polizze[0].id;if(fl.length)await uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:pid});if(fq.length)uploadFiles(c.id,fq,{cat:'Quietanza',pol:pid})}}return}
   if(ed.kind==='p'){
     if(!val('scadenza')){$('#err').textContent='La data di scadenza è obbligatoria.';return}
     const c0=clients.find(x=>x.id===ed.c.id)||ed.c,p=readPol((c0.polizze||[]).find(x=>x.id===ed.p?.id)||ed.p);const c={...c0,polizze:ed.p?c0.polizze.map(x=>x.id===p.id?p:x):[...(c0.polizze||[]),p]};
-    const fl=[...($('#f-files')?.files||[])];
-    dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:p.id})}}
+    const fl=[...($('#f-files')?.files||[])],fq=[...($('#f-quiet')?.files||[])];
+    dlg.close();if(await save(c)){toast('Polizza salvata');if(fl.length)await uploadFiles(c.id,fl,{cat:'Polizza firmata',pol:p.id});if(fq.length)uploadFiles(c.id,fq,{cat:'Quietanza',pol:p.id})}}
 });
 
 document.addEventListener('click',async e=>{
