@@ -620,7 +620,7 @@ const ALIAS={idcliente:'cid',cognome:'cognome',nome:'nome',codicefiscale:'cf',cf
 function xDate(v){if(v===''||v==null)return '';if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
   const t=String(v).trim();let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m=t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}return ''}
-function rowsOf(ws){return XLSX.utils.sheet_to_json(ws,{raw:true,defval:''}).map(r=>{const o={};for(const k in r){const f=ALIAS[nk(k)];if(f&&o[f]==null)o[f]=r[k]}return o})}
+function rowsOf(ws){return XLSX.utils.sheet_to_json(ws,{raw:true,defval:''}).map((r,i)=>{const o={riga:r.__rowNum__!=null?r.__rowNum__+1:i+2};for(const k in r){const f=ALIAS[nk(k)];if(f&&o[f]==null)o[f]=r[k]}return o})}
 const str=v=>String(v??'').trim();
 function pickC(o){const c={};for(const f of ['cognome','nome','telefono','email','indirizzo','patente','note'])if(str(o[f]))c[f]=str(o[f]);if(str(o.cf))c.cf=norm(o.cf);if(xDate(o.nascita))c.nascita=xDate(o.nascita);
   if(!c.cognome&&!c.nome&&str(o.cliente)){const w=str(o.cliente).split(/\s+/);c.cognome=w.shift();c.nome=w.join(' ')}return c}
@@ -633,25 +633,47 @@ function pickP(o){const p={};for(const f of ['ramo','compagnia','broker','numero
   if(p.frazionamento){const f=Object.keys(FRAZ).find(k=>k.toLowerCase()===p.frazionamento.toLowerCase());p.frazionamento=f||'Annuale'}
   if(p.premioAnnuo>0&&p.premio==null)p.premio=p.premioAnnuo;delete p.premioAnnuo;
   if(p.ramo&&!RAMI.includes(p.ramo)){const r=RAMI.find(k=>k.toLowerCase()===p.ramo.toLowerCase());if(r)p.ramo=r}return p}
-const ckey=c=>c.cf?'cf:'+c.cf:'n:'+nk((c.cognome||'')+(c.nome||''));
+const telK=v=>{const d=String(v||'').replace(/\D/g,'');return d.length>10?d.replace(/^(0039|39)/,''):d};
+const nameK=c=>nk((c.cognome||'')+(c.nome||''));
+/* stesso nome ma un dato che identifica la persona diverso in entrambe le schede: sono due persone diverse */
+const clash=(a,b)=>!!(a.cf&&b.cf&&a.cf!==b.cf||a.nascita&&b.nascita&&a.nascita!==b.nascita||telK(a.telefono)&&telK(b.telefono)&&telK(a.telefono)!==telK(b.telefono)||a.email&&b.email&&a.email.toLowerCase()!==b.email.toLowerCase());
+const sameName=(a,b)=>!!nameK(a)&&nameK(a)===nameK(b)&&!clash(a,b);
 async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la connessione a internet per leggere il file Excel');return}
   let wb;try{wb=XLSX.read(await file.arrayBuffer(),{type:'array'})}catch{toast('File non leggibile: usa un file .xlsx o .csv');return}
   const sh=n=>{const k=wb.SheetNames.find(x=>nk(x)===n);return k?wb.Sheets[k]:null};
-  const inc=[];// {c, pols:[], cid}
+  const inc=[],skip=[];// inc: {c, pols:[], cid, righe}; skip: righe non importate perché non si capisce a chi appartengono
   if(sh('clienti')){const pr=sh('polizze')?rowsOf(sh('polizze')):[];
-    for(const o of rowsOf(sh('clienti'))){const c=pickC(o);if(!c.cognome&&!c.nome)continue;inc.push({c,cid:str(o.cid),pols:pr.filter(x=>str(x.cid)&&str(x.cid)===str(o.cid)).map(x=>({p:pickP(x),pid:str(x.pid)}))})}}
-  else{const m=new Map();for(const o of rowsOf(wb.Sheets[wb.SheetNames[0]])){const c=pickC(o);if(!c.cognome&&!c.nome)continue;const k=str(o.cid)||ckey(c);
-      if(!m.has(k))m.set(k,{c,cid:str(o.cid),pols:[]});else Object.assign(m.get(k).c,c);const p=pickP(o);if(p.scadenza||p.targa||p.numero||p.compagnia)m.get(k).pols.push({p,pid:str(o.pid)})}
-    inc.push(...m.values())}
+    for(const o of rowsOf(sh('clienti'))){const c=pickC(o);if(!c.cognome&&!c.nome)continue;inc.push({c,cid:str(o.cid),righe:[o.riga],pols:pr.filter(x=>str(x.cid)&&str(x.cid)===str(o.cid)).map(x=>({p:pickP(x),pid:str(x.pid)}))})}}
+  else{for(const o of rowsOf(wb.Sheets[wb.SheetNames[0]])){const c=pickC(o);if(!c.cognome&&!c.nome)continue;const cid=str(o.cid);
+      let g=cid&&inc.find(x=>x.cid===cid)||c.cf&&inc.find(x=>x.c.cf===c.cf&&!(cid&&x.cid));
+      if(!g){const m=inc.filter(x=>!(cid&&x.cid)&&sameName(x.c,c));if(m.length>1){skip.push(`riga ${o.riga}, ${fullName(c)}: nel file ci sono più persone con questo nome e non si capisce quale sia`);continue}g=m[0]}
+      if(!g){g={c,cid,righe:[],pols:[]};inc.push(g)}else{Object.assign(g.c,c);if(!g.cid)g.cid=cid}g.righe.push(o.riga);
+      const p=pickP(o);if(p.scadenza||p.targa||p.numero||p.compagnia)g.pols.push({p,pid:str(o.pid)})}}
   if(!inc.length){toast('Nessun cliente trovato: servono almeno le colonne Cognome e Nome');return}
-  const out=[];let nc=0,uc=0,np=0,up=0;
-  for(const r of inc){const nn=nk((r.c.cognome||'')+(r.c.nome||''));let ex=clients.find(x=>r.cid&&x.id===r.cid)||(r.c.cf&&clients.find(x=>x.cf===r.c.cf))||clients.find(x=>nk((x.cognome||'')+(x.nome||''))===nn&&(!r.c.cf||!x.cf));
-    const base=ex?JSON.parse(JSON.stringify(ex)):{id:uid(),polizze:[],note:''};ex?uc++:nc++;Object.assign(base,r.c);
+  const rr=r=>r.righe.length>1?`righe ${r.righe.join(', ')}`:`riga ${r.righe[0]}`;
+  /* a chi corrisponde ogni cliente del file: per ID o codice fiscale; per nome solo se c'è un unico cliente compatibile */
+  const plan=[];
+  for(const r of inc){let ex=r.cid&&clients.find(x=>x.id===r.cid)||r.c.cf&&clients.find(x=>x.cf===r.c.cf),how='id';
+    if(!ex){const m=clients.filter(x=>sameName(x,r.c));if(m.length>1){skip.push(`${rr(r)}, ${fullName(r.c)}: in archivio ci sono ${m.length} clienti con questo nome; aggiungi nel file il codice fiscale o l'ID cliente`);continue}ex=m[0];how='nome'}
+    plan.push({r,ex,how})}
+  const claims={};plan.forEach(x=>{if(x.ex)claims[x.ex.id]=(claims[x.ex.id]||0)+1});
+  const byId=new Map();let nc=0,uc=0,np=0,up=0,un=0;
+  for(const {r,ex,how} of plan){
+    if(ex&&how==='nome'&&claims[ex.id]>1){skip.push(`${rr(r)}, ${fullName(r.c)}: più clienti del file corrispondono a ${fullName(ex)} e non si capisce quale sia; aggiungi il codice fiscale o l'ID cliente`);continue}
+    let base=ex&&byId.get(ex.id);
+    if(!base){base=ex?JSON.parse(JSON.stringify(ex)):{id:uid(),polizze:[],note:''};base.polizze=base.polizze||[];byId.set(base.id,base);if(ex){uc++;if(how==='nome')un++}else nc++}
+    Object.assign(base,r.c);
     for(const {p,pid} of r.pols){let ep=base.polizze.find(x=>pid&&x.id===pid)||base.polizze.find(x=>p.numero&&x.numero===p.numero)||base.polizze.find(x=>p.targa&&x.targa===p.targa&&(x.ramo||'')===(p.ramo||x.ramo||''));
-      if(ep){Object.assign(ep,p);up++}else{base.polizze.push({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ramo:'RCA Auto',frazionamento:'Annuale',premio:0,incassata:false,...p});np++}}
-    out.push(base)}
-  editing={kind:'x',fn:async()=>{let i=0;for(const c of out){i++;if(i%10===0)toast(`Importazione ${i} di ${out.length}…`);if(!await save(c,true))break}render();toast(`Importati ${out.length} clienti`)}};
-  frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li></ul><p class="meta">I clienti già presenti si riconoscono da ID, codice fiscale o nome e cognome. Documenti e note esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
+      if(ep){Object.assign(ep,p);up++}else{base.polizze.push({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),ramo:'RCA Auto',frazionamento:'Annuale',premio:0,incassata:false,...p});np++}}}
+  const out=[...byId.values()];
+  const skipHtml=skip.length?`<p><b>${skip.length===1?'1 riga non verrà importata':skip.length+' righe non verranno importate'}</b>, per non unire persone diverse:</p><ul class="meta">${skip.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
+  if(!out.length){editing={kind:'x',fn:()=>{}};frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> non c'è nessun cliente da importare.</p>${skipHtml}<div class="dact"><button class="btn pri" type="button" data-close>Chiudi</button></div>`;dlg.showModal();return}
+  editing={kind:'x',fn:async()=>{let ok=0,fail=null;
+    for(const c of out){if(ok&&ok%10===0)toast(`Importazione ${ok} di ${out.length}…`);if(await save(c,true))ok++;else{fail=c;break}}
+    render();
+    if(!fail){toast(ok===1?'Importato 1 cliente':`Importati ${ok} clienti`);return}
+    editing={kind:'x',fn:()=>{}};frm.innerHTML=`<h2>Importazione interrotta</h2><p>Salvati <b>${ok} clienti su ${out.length}</b>. Il salvataggio di <b>${esc(fullName(fail))}</b> non è riuscito${saveErr?` (${esc(saveErr)})`:''} e i clienti successivi non sono stati importati.</p><p class="meta">Quando il problema è risolto, importa di nuovo lo stesso file: i clienti già salvati vengono riconosciuti e aggiornati, non duplicati.</p><div class="dact"><button class="btn pri" type="button" data-close>Chiudi</button></div>`;dlg.showModal()}};
+  frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li>${un?`<li>${un===1?'1 cliente riconosciuto':un+' clienti riconosciuti'} solo da nome e cognome</li>`:''}</ul>${skipHtml}<p class="meta">I clienti già presenti si riconoscono da ID o codice fiscale; da nome e cognome solo se c'è un unico cliente con quel nome e data di nascita, telefono ed email non sono diversi. Documenti esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
 function render(){pendingRender=false;if(useSb&&!sbUser){if(sb)loginView();return}
   if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
 /* ridisegna solo se l'utente non sta scrivendo o non ha una finestra aperta */
@@ -661,13 +683,14 @@ function open(id){location.hash='c-'+id;window.scrollTo(0,0)}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
 const cur=()=>clients.find(x=>'#c-'+x.id===location.hash);
 
+let saveErr='';
 async function save(c,quiet){const body=JSON.parse(JSON.stringify(c));delete body.id;
   const i=clients.findIndex(x=>x.id===c.id),old=clients[i];if(i<0)clients.push(c);else clients[i]=c;
-  const undo=()=>{const j=clients.findIndex(x=>x.id===c.id);if(old)clients[j]=old;else clients.splice(j,1);if(!quiet)render()};
-  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error){undo();toast(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}}
-  else if(db){try{await db.collection('clienti').doc(c.id).set(body)}catch(e){toast(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito');return false}}
-  else if(idb){try{await idbOp('clienti','readwrite',st=>st.put(JSON.parse(JSON.stringify(c))))}catch{toast('Salvataggio non riuscito');return false}}
-  if(!quiet)render();return true}
+  const fail=m=>{const j=clients.findIndex(x=>x.id===c.id);if(j>=0){if(old)clients[j]=old;else clients.splice(j,1)}if(!quiet)render();saveErr=m;toast(m);return false};
+  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error)return fail(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione')}
+  else if(db){try{await db.collection('clienti').doc(c.id).set(body)}catch(e){return fail(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito')}}
+  else if(idb){try{await idbOp('clienti','readwrite',st=>st.put(JSON.parse(JSON.stringify(c))))}catch{return fail('Salvataggio non riuscito')}}
+  saveErr='';if(!quiet)render();return true}
 async function remove(id,quiet){const old=clients.find(x=>x.id===id);clients=clients.filter(x=>x.id!==id);
   if(sb){const {error}=await sb.from('clienti').delete().eq('id',id);if(error)toast('Eliminazione non riuscita');else{const f=(old?.documenti||[]).map(d=>d.id);if(f.length)sb.storage.from('documenti').remove(f).catch(()=>{})}}
   else if(db){try{await db.collection('clienti').doc(id).delete()}catch{toast('Eliminazione non riuscita')}}else if(idb){try{await idbOp('clienti','readwrite',st=>st.delete(id))}catch{}}if(!quiet){location.hash='';render()}}
