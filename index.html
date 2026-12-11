@@ -661,11 +661,55 @@ function open(id){location.hash='c-'+id;window.scrollTo(0,0)}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
 const cur=()=>clients.find(x=>'#c-'+x.id===location.hash);
 
-async function save(c,quiet){const body=JSON.parse(JSON.stringify(c));delete body.id;
+/* Controllo concorrenza (solo online): ogni cliente porta con sé _v, l'ora dell'ultima modifica sul server (colonna "aggiornato").
+   Si salva solo se nel frattempo nessuno l'ha cambiato; altrimenti si uniscono le due versioni e, se toccano gli stessi dati, si chiede quale tenere. */
+const tsn=v=>{if(!v)return '';const m=String(v).match(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]00(?::?00)?)?$/);
+  if(m)return `${m[1]}T${m[2]}.${(m[3]||'').padEnd(6,'0').slice(0,6)}+00:00`;const d=new Date(v);return isNaN(d)?String(v):d.toISOString().replace('Z','000+00:00')};
+const sbBase=new Map();/* "id|versione" -> dati com'erano sul server: la base comune per unire le modifiche */
+const noV=c=>{const b=JSON.parse(JSON.stringify(c));delete b.id;delete b._v;return b};
+const keepBase=(id,v,dati)=>{if(v)sbBase.set(id+'|'+v,JSON.stringify(dati))};
+function merge3(b,m,t,cf){const eq=(x,y)=>stab(x)===stab(y),obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(eq(m,b))return t;if(eq(t,b)||eq(m,t))return m;
+  const ids=x=>Array.isArray(x)&&x.every(y=>obj(y)&&y.id!=null);
+  if(ids(m)&&ids(t)&&(b==null||ids(b))){const B=new Map((b||[]).map(x=>[x.id,x])),M=new Map(m.map(x=>[x.id,x])),out=[];
+    for(const x of [...t,...m.filter(y=>!t.some(z=>z.id===y.id))]){const bi=B.get(x.id),mi=M.get(x.id),ti=t.find(z=>z.id===x.id);
+      if(mi&&ti)out.push(merge3(bi,mi,ti,cf));
+      else if(mi){if(!bi)out.push(mi);else if(!eq(mi,bi)){cf.n++;out.push(mi)}}/* l'altro l'ha eliminato: se io l'avevo cambiato è un conflitto */
+      else if(ti){if(!bi)out.push(ti);else if(!eq(ti,bi)){cf.n++;out.push(ti)}}}
+    return out}
+  if(obj(m)&&obj(t)&&(b==null||obj(b))){const o={};for(const k of new Set([...Object.keys(t),...Object.keys(m)])){const r=merge3(b?.[k],m[k],t[k],cf);if(r!==undefined)o[k]=r}return o}
+  cf.n++;return m}
+function chooseConflict(c){return new Promise(res=>{let done=false;const end=v=>{if(!done){done=true;res(v)}};
+  const show=()=>{editing={kind:'x',fn:()=>end(true)};
+  frm.innerHTML=`<h2>Modifiche in contemporanea</h2><p>Mentre salvavi, un altro utente ha cambiato <b>${esc(fullName(c))}</b> negli stessi punti.</p><p class="meta">Le modifiche a parti diverse sono già state unite. Per i dati toccati da entrambi, quale versione vuoi tenere?</p><div class="dact"><button class="btn" type="button" data-close>Tieni la sua</button><button class="btn pri" value="ok">Tieni la mia</button></div>`;
+  dlg.showModal();dlg.addEventListener('close',()=>setTimeout(()=>end(false),0),{once:true})};
+  if(dlg.open)dlg.addEventListener('close',()=>setTimeout(show,50),{once:true});else show()})}
+async function sbSave(c){/* -> {c} salvato con la nuova _v, {gone} se eliminato da altri, {error} */
+  let mine=c,base=c._v;
+  for(let k=0;k<4;k++){const body=noV(mine);
+    const q=base?sb.from('clienti').update({dati:body}).eq('id',c.id).eq('aggiornato',base):sb.from('clienti').insert({id:c.id,dati:body});
+    const {data,error}=await q.select('aggiornato');
+    if(error&&error.code!=='23505')return {error};
+    if(!error&&data?.length){const v=tsn(data[0].aggiornato);keepBase(c.id,v,body);return {c:{...body,id:c.id,_v:v}}}
+    /* nessuna riga aggiornata: qualcuno l'ha modificato (o eliminato) dopo che l'avevo letto */
+    const r=await sb.from('clienti').select('dati,aggiornato').eq('id',c.id).maybeSingle();if(r.error)return {error:r.error};
+    if(!r.data)return {gone:true};
+    const theirs=r.data.dati,tv=tsn(r.data.aggiornato);keepBase(c.id,tv,theirs);
+    const b=base&&sbBase.has(c.id+'|'+base)?JSON.parse(sbBase.get(c.id+'|'+base)):null;
+    const cf={n:0};let m=merge3(b,body,theirs,cf);
+    if(cf.n){if(!await chooseConflict(theirs))m=merge3(b,theirs,body,{n:0})/* stessa unione, ma vincono i dati dell'altro */}
+    else toast('Un altro utente aveva appena modificato questo cliente: ho unito le modifiche');
+    if(stab(m)===stab(theirs))return {c:{...theirs,id:c.id,_v:tv}};
+    mine=m;base=tv}
+  return {error:{message:'conflict'}}}
+async function save(c,quiet){
   const i=clients.findIndex(x=>x.id===c.id),old=clients[i];if(i<0)clients.push(c);else clients[i]=c;
   const undo=()=>{const j=clients.findIndex(x=>x.id===c.id);if(old)clients[j]=old;else clients.splice(j,1);if(!quiet)render()};
-  if(sb){const {error}=await sb.from('clienti').upsert({id:c.id,dati:body});if(error){undo();toast(/JWT|auth/i.test(error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}}
-  else if(db){try{await db.collection('clienti').doc(c.id).set(body)}catch(e){toast(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito');return false}}
+  if(sb){const r=await sbSave(c);
+    if(r.gone){clients=clients.filter(x=>x.id!==c.id);toast('Questo cliente è stato eliminato da un altro utente');if(!quiet){if(location.hash==='#c-'+c.id)location.hash='';render()}return false}
+    if(r.error){undo();toast(/JWT|auth/i.test(r.error.message)?'Sessione scaduta: esci e rientra':'Salvataggio non riuscito: controlla la connessione');return false}
+    const j=clients.findIndex(x=>x.id===c.id);if(j<0)clients.push(r.c);else clients[j]=r.c}
+  else if(db){const body=noV(c);try{await db.collection('clienti').doc(c.id).set(body)}catch(e){toast(e?.code==='quota_exceeded'?'Spazio esaurito: elimina qualche cliente':'Salvataggio non riuscito');return false}}
   else if(idb){try{await idbOp('clienti','readwrite',st=>st.put(JSON.parse(JSON.stringify(c))))}catch{toast('Salvataggio non riuscito');return false}}
   if(!quiet)render();return true}
 async function remove(id,quiet){const old=clients.find(x=>x.id===id);clients=clients.filter(x=>x.id!==id);
@@ -810,7 +854,7 @@ function loginView(msg='',ok=false){const su=authMode==='su';
       if(r.error)throw r.error;
       if(su&&!r.data.session){authMode='in';loginView('Account creato. Ti abbiamo mandato un’email: apri il link di conferma, poi accedi qui.',true);return}
     }catch(err){b.disabled=false;b.textContent=su?'Crea account':'Accedi';m.className='lmsg';m.textContent=AUTH_ERR(String(err?.message||err))}})}
-async function sbAll(){let out=[],from=0;for(;;){const {data,error}=await sb.from('clienti').select('id,dati').order('id').range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
+async function sbAll(){let out=[],from=0;for(;;){const {data,error}=await sb.from('clienti').select('id,dati,aggiornato').order('id').range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 async function ensureUrls(c){if(!sb)return;const miss=(c.documenti||[]).map(d=>d.id).filter(id=>!blobUrls.has(id));if(!miss.length)return;
   const {data}=await sb.storage.from('documenti').createSignedUrls(miss,8*3600);let n=0;(data||[]).forEach(x=>{if(x.signedUrl&&x.path){blobUrls.set(x.path,x.signedUrl);n++}});
   if(n&&cur()?.id===c.id)softRender()}
@@ -824,12 +868,12 @@ async function startSb(user){if(sbUser&&sbUser.id===user.id)return;sbUser=user;l
       return {id,contentType:type,sizeBytes:blob.size}},
     async delete(id){const {error}=await sb.storage.from('documenti').remove([id]);if(error)throw error;blobUrls.delete(id);return {deleted:true}}};
   try{const [rows,imp]=await Promise.all([sbAll(),sb.from('impostazioni').select('chiave,valore').in('chiave',['firma','logo'])]);
-    clients=rows.map(r=>({...r.dati,id:r.id}));const kv=Object.fromEntries((imp?.data||[]).map(x=>[x.chiave,x.valore]));firma=String(kv.firma||'');logo=typeof kv.logo==='string'?kv.logo:''}
+    clients=rows.map(r=>{const v=tsn(r.aggiornato);keepBase(r.id,v,r.dati);return {...r.dati,id:r.id,_v:v}});const kv=Object.fromEntries((imp?.data||[]).map(x=>[x.chiave,x.valore]));firma=String(kv.firma||'');logo=typeof kv.logo==='string'?kv.logo:''}
   catch{const s=$('.sub');if(s)s.textContent='Non riesco a leggere i dati: controlla la connessione e ricarica la pagina.';return}
   loaded=true;render();showLogo();
   sbChan=sb.channel('clienti-live').on('postgres_changes',{event:'*',schema:'public',table:'clienti'},pl=>{
     if(pl.eventType==='DELETE'){const id=pl.old?.id;if(!clients.some(x=>x.id===id))return;clients=clients.filter(x=>x.id!==id)}
-    else{const c={...pl.new.dati,id:pl.new.id};const i=clients.findIndex(x=>x.id===c.id);if(i>=0&&stab(clients[i])===stab(c))return;if(i>=0)clients[i]=c;else clients.push(c)}
+    else{const v=tsn(pl.new.aggiornato),c={...pl.new.dati,id:pl.new.id,_v:v};keepBase(c.id,v,pl.new.dati);const i=clients.findIndex(x=>x.id===c.id);if(i>=0&&(stab(clients[i])===stab(c)||clients[i]._v>v))return;/* arrivo in ritardo di una versione già superata */if(i>=0)clients[i]=c;else clients.push(c)}
     softRender()}).subscribe()}
 async function goSupabase(){
   try{await loadSb()}catch{const s=$('.sub');if(s)s.textContent='Serve la connessione a internet per aprire lo scadenziario.';return}
