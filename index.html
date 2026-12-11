@@ -597,7 +597,7 @@ async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.f
 async function relink(key,data){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
   return save({...c,polizze:c.polizze.map(x=>{if(x.id!==pid)return x;const h=remHist(x).map(r=>r.data===data&&r.scad!==x.scadenza?{...r,scad:x.scadenza}:r);return {...x,promemorie:h,promemoria:h[h.length-1]||null}})})}
 /* ---- Excel ---- */
-function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
+function loadXlsx(){return window.XLSX?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
 const serial=s=>{const d=pd(s);return d?(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5:''};
 const HC=['ID cliente','Cognome','Nome','Codice fiscale','Data di nascita','Telefono','Email','Indirizzo','Patente','Note'];
 const HP=['ID cliente','Cliente','ID polizza','Ramo','Targa','Compagnia','Broker','N. polizza','Veicolo / bene','Decorrenza','Scadenza rata','Scadenza contratto','Frazionamento','Premio','Garanzie','Incassata','Promemoria inviato il'];
@@ -788,7 +788,7 @@ async function goLocal(){local=true;db=null;
   if(!idb){try{clients=JSON.parse(localStorage.getItem(LS))||JSON.parse(JSON.stringify(SAMPLE))}catch{clients=JSON.parse(JSON.stringify(SAMPLE))}}
   loaded=true;render();showLogo()}
 /* ---- database online (Supabase) ---- */
-function loadSb(){return window.supabase?.createClient?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
+function loadSb(){return window.supabase?.createClient?Promise.resolve():new Promise((r,j)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';sc.onload=r;sc.onerror=()=>j(new Error('lib'));document.head.appendChild(sc)})}
 const stab=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
 const AUTH_ERR=m=>/invalid login/i.test(m)?'Email o password non corretti.':/not confirmed/i.test(m)?'Devi prima confermare l’email: apri il link che ti è arrivato per posta.':/already registered|already exists/i.test(m)?'Questo account esiste già: usa “Accedi”.':/database error|non autorizzata/i.test(m)?'Questa email non è abilitata allo scadenziario. Chiedi di essere aggiunto.':/password.*(6|short|least)/i.test(m)?'La password deve avere almeno 6 caratteri.':/rate|too many|seconds/i.test(m)?'Troppi tentativi: aspetta un minuto e riprova.':/fetch|network/i.test(m)?'Nessuna connessione a internet.':'Accesso non riuscito: '+m;
 function loginView(msg='',ok=false){const su=authMode==='su';
