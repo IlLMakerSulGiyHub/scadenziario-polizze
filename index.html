@@ -142,6 +142,7 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .og{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:15px}
 .og>b{margin-right:4px}
 .og .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+.arrc{display:inline-flex;gap:4px;flex-wrap:wrap}
 .chipc{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;font-size:14px;min-height:32px}
 .chipc:hover{border-color:var(--mute)}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
@@ -260,8 +261,9 @@ dialog h2{font-size:26px;margin-bottom:16px}
 <li>Per ognuno: premi WhatsApp, invia, torna qui e premi <b>Segna come avvisato e vai al prossimo</b>.</li>
 <li><b>Salta questo cliente</b> passa oltre senza segnarlo; <b>Interrompi la serie</b> si ferma.</li></ul></div></details>
 <details><summary>Rinnova e incassi</summary><div><ul>
-<li><b>Rinnova</b>: la rata attuale è pagata, la scadenza passa alla rata successiva (e il contratto all'anno dopo quando serve). Chiede conferma.</li>
-<li><b>Segna incassata</b>: la rata risulta incassata ma la scadenza resta quella.</li>
+<li><b>Incassata e rinnova</b> (nella scheda e negli Incassi del mese): la rata attuale è incassata, la scadenza passa alla rata successiva secondo il frazionamento (semestrale, trimestrale...) e, a fine contratto, il contratto passa all'anno dopo. Chiede conferma.</li>
+<li>Se hai rinnovato per sbaglio, nella scheda c'è <b>Annulla rinnovo</b>: riporta scadenza e contratto com'erano.</li>
+<li><b>Solo incassata</b>: la rata risulta incassata ma la scadenza resta quella.</li>
 <li><b>Incassi del mese</b>: totale, incassato e da incassare del mese, divisi per compagnia e per broker, con gli arretrati. Con le frecce vedi i mesi prima e dopo; le rate future sono "previste".</li></ul>
 <button class="btn go" data-go="incassi">Portami agli incassi</button></div></details>
 <details><summary>Documenti e scansioni</summary><div><ul>
@@ -365,7 +367,7 @@ function misLinked(p){if(sentFor(p))return null;const r=remHist(p).pop();if(!r||
 function remInfo(c,p){const s=sentFor(p),d=days(p.scadenza),out=[];const k=esc(c.id+'|'+p.id);
   if(s){out.push(`<span class="rtag on">✓ Avvisato il ${fd(s.data)}${via(s)} per la rata del ${fd(p.scadenza)}</span><button class="linkbtn" data-unsent="${k}">Annulla</button>`);return `<div class="rinfo">${out.join('')}</div>`}
   const lp=paidHist(p).slice(-1)[0];
-  if(lp){const r=remHist(p).filter(x=>x.scad===lp.scad).pop();out.push(`<span class="rtag on">✓ Rata del ${fd(lp.scad)} pagata${r?` · avvisato il ${fd(r.data)}${via(r)}`:''}</span>`)}
+  if(lp){const r=remHist(p).filter(x=>x.scad===lp.scad).pop();out.push(`<span class="rtag on">✓ Rata del ${fd(lp.scad)} pagata${r?` · avvisato il ${fd(r.data)}${via(r)}`:''}</span>`);if(p.annullaRinnovo&&p.annullaRinnovo.nuova===p.scadenza&&p.annullaRinnovo.prima?.scadenza===lp.scad)out.push(`<button class="linkbtn" data-unren="${k}">Annulla rinnovo</button>`)}
   const ml=misLinked(p);
   if(ml)out.push(`<span class="rtag">Ultimo avviso il ${fd(ml.data)}${via(ml)}, registrato sulla rata del ${fd(ml.scad)}</span><button class="linkbtn" data-relink="${k}|${esc(ml.data)}">Era per la rata del ${fd(p.scadenza)}? Collega</button>`);
   else if(!lp){const r=remHist(p).pop();if(r)out.push(`<span class="rtag">Ultimo avviso il ${fd(r.data)}${via(r)} (rata del ${fd(r.scad)})</span>`)}
@@ -418,7 +420,7 @@ function folder(c){
           ${p.garanzie?`<div style="grid-column:1/-1"><span>Garanzie</span><b>${esc(p.garanzie)}</b></div>`:''}
         </div>
         ${(()=>{const pd2=(c.documenti||[]).filter(d=>d.pol===p.id);return pd2.length?`<div class="poldocs"><span>Documenti</span>${pd2.map(d=>`<a href="${docUrl(d.id)}" target="_blank" rel="noopener">${esc(d.cat||'Documento')}${String(d.ct).includes('pdf')?' (PDF)':''}</a>`).join('')}</div>`:''})()}
-        <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span><span class="btn filebtn">+ Quietanza<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" data-cat="Quietanza" aria-label="Carica quietanza della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
+        <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Incassata e rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span><span class="btn filebtn">+ Quietanza<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" data-cat="Quietanza" aria-label="Carica quietanza della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
       </article>`}).join(''):'<div class="empty">Nessuna polizza. Aggiungila con “+ Polizza”.</div>'}
     </section>
   </div><div class="wrap">${docsPanel(c)}</div></main>`;
@@ -464,6 +466,21 @@ function bindDocs(c){document.querySelectorAll('input[data-pol]').forEach(i=>i.a
   dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');uploadFiles(c.id,[...e.dataTransfer.files])})}
 let remWin=30,remAll=false,firma='',logo='';
 const rkey=(c,p)=>c.id+'|'+p.id;
+/* Rinnovo in un clic: la rata attuale risulta incassata (storico "pagate"), la scadenza passa alla rata successiva
+   secondo il frazionamento e, a fine contratto, il contratto passa all'anno dopo. "annullaRinnovo" conserva i dati di prima. */
+function rinnovata(p){const c0=contr(p),nr=nextR(p);
+  const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false,pagate:[...paidHist(p).filter(x=>x.scad!==p.scadenza),{scad:p.scadenza,data:iso(today())}],
+    annullaRinnovo:{nuova:nr,prima:{scadenza:p.scadenza,decorrenza:p.decorrenza||'',scadenzaContratto:p.scadenzaContratto||'',incassata:!!p.incassata,pagate:paidHist(p)}}};
+  if(!c0||nr>c0){let c1=c0||p.scadenza;for(let i=0;nr>c1&&i<60;i++){np.decorrenza=c1;c1=addM(c1,12)}np.scadenzaContratto=c1}return np}
+function askRinnova(cid,pid,after){const c=clients.find(x=>x.id===cid),p=c?.polizze?.find(x=>x.id===pid);if(!p)return;
+  if(!p.scadenza){toast('Prima scrivi la data di scadenza della polizza (Modifica)');return}
+  const n=rinnovata(p),fine=n.decorrenza!==p.decorrenza;
+  return ask(`Segnare come incassata la rata del ${fd(p.scadenza)} di ${fullName(c)} (${p.ramo||'polizza'}${p.targa?' '+p.targa:''}${p.premio?', '+eur(p.premio):''})? La prossima scadenza diventa il ${fd(n.scadenza)}${fine?` e il contratto si rinnova fino al ${fd(n.scadenzaContratto)}`:''}.`,async()=>{
+    const c=clients.find(x=>x.id===cid),p=c?.polizze.find(x=>x.id===pid);if(!p?.scadenza)return;const np=rinnovata(p);
+    if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)},!!after)){if(after)after();toast(np.decorrenza!==p.decorrenza?`Incassata. Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Incassata. Prossima rata il ${fd(np.scadenza)}`)}},'Incassata e rinnova')}
+async function annullaRinnovo(cid,pid){const c=clients.find(x=>x.id===cid),p=c?.polizze?.find(x=>x.id===pid),u=p?.annullaRinnovo;
+  if(!u||u.nuova!==p.scadenza)return false;const np={...p,...u.prima};delete np.annullaRinnovo;
+  return save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)})}
 function remRows(win){const out=[];for(const c of clients)for(const p of c.polizze||[]){const d=days(p.scadenza);if(d==null||d>win||d<-30)continue;const sent=sentFor(p);out.push({c,p,d,sent})}
   return out.sort((a,b)=>a.p.scadenza.localeCompare(b.p.scadenza))}
 const dmy=s=>{const d=pd(s);return d?d.toLocaleDateString('it-IT'):''};
@@ -514,10 +531,10 @@ function incassi(){const rows=rateMese(incM),sum=f=>r2(rows.filter(f).reduce((s,
       <div><b>${esc(fullName(r.c))}</b><span class="meta">${esc(r.p.ramo||'Polizza')}${r.p.targa?' · '+esc(r.p.targa):''}</span></div>
       <div><b>${esc(r.p.compagnia||'—')}</b><span class="meta">${esc(r.p.broker||'Diretto')} · ${esc(r.p.frazionamento||'Annuale')}</span></div>
       <div><b class="money">${eur(r.imp)}</b><span class="meta">${fd(r.scad)} · <span class="badge b-${s}">${l}</span></span></div>
-      <div class="acts">${r.st==='da'?`<button class="btn" data-incas="${esc(rkey(r.c,r.p))}">Segna incassata</button>`:''}<button class="btn" data-open="${esc(r.c.id)}">Apri</button></div></div>`}).join('')}</div>`
+      <div class="acts">${r.st==='da'?`<button class="btn pri" data-rinc="${esc(rkey(r.c,r.p))}">Incassata e rinnova</button><button class="btn" data-incas="${esc(rkey(r.c,r.p))}">Solo incassata</button>`:''}<button class="btn" data-open="${esc(r.c.id)}">Apri</button></div></div>`}).join('')}</div>`
     :'<div class="empty">Nessuna rata con scadenza in questo mese.</div>'}
-    ${arr.length?`<h2 style="font-size:20px;margin:22px 0 8px">Arretrati</h2><div class="og">${arr.map(x=>`<button class="chipc" data-open="${esc(x.c.id)}">${esc(fullName(x.c))} · ${fd(x.p.scadenza)} · ${eur(x.p.premio)}</button>`).join('')}</div>`:''}
-    <p class="note">"Prevista" è una rata futura calcolata dal frazionamento. Le rate già pagate compaiono come incassate se sono state segnate con "Rinnova" o con il promemoria.</p>
+    ${arr.length?`<h2 style="font-size:20px;margin:22px 0 8px">Arretrati</h2><div class="og">${arr.map(x=>`<span class="arrc"><button class="chipc" data-open="${esc(x.c.id)}">${esc(fullName(x.c))} · ${fd(x.p.scadenza)} · ${eur(x.p.premio)}</button><button class="chipc" data-rinc="${esc(rkey(x.c,x.p))}" aria-label="Incassata e rinnova: ${esc(fullName(x.c))}">✓ Rinnova</button></span>`).join('')}</div>`:''}
+    <p class="note">"Prevista" è una rata futura calcolata dal frazionamento. Le rate già pagate compaiono come incassate se sono state segnate con "Incassata e rinnova" o con il promemoria.</p>
   </div></main>`}
 
 /* ---- promemoria in serie ---- */
@@ -774,6 +791,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='goinc'){location.hash='incassi';return}
   if(t.id==='golog'){logoForm();return}
   if(t.dataset.mese){incM=t.dataset.mese==='0'?iso(today()).slice(0,7):mAdd(incM,+t.dataset.mese);incassi();return}
+  if(t.dataset.rinc){const[cid,pid]=t.dataset.rinc.split('|');return askRinnova(cid,pid,()=>{if(location.hash==='#incassi')incassi()})}
+  if(t.dataset.unren){const[cid,pid]=t.dataset.unren.split('|');if(await annullaRinnovo(cid,pid))toast('Rinnovo annullato: scadenza riportata com’era');return}
   if(t.dataset.incas){const[cid,pid]=t.dataset.incas.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,incassata:true}:x)},true)){incassi();toast('Rata segnata come incassata')}return}
   if(t.dataset.win){remWin=+t.dataset.win;reminders();return}
   if(t.id==='remall'){remAll=!remAll;reminders();return}
@@ -795,9 +814,7 @@ document.addEventListener('click',async e=>{
   const pid=t.dataset.ren||t.dataset.edp||t.dataset.delp,cid0=c.id;if(!pid)return;const p=c.polizze.find(x=>x.id===pid);if(!p)return;
   if(t.dataset.edp)return polForm(c,p);
   if(t.dataset.delp)return ask(`Eliminare la polizza ${p.ramo}${p.targa?' '+p.targa:''}?`,()=>save({...c,polizze:c.polizze.filter(x=>x.id!==pid)}));
-  if(t.dataset.ren){if(!p.scadenza){toast('Prima scrivi la data di scadenza della polizza (Modifica)');return}const nx=nextR(p);return ask(`Segnare come pagata la rata del ${fd(p.scadenza)} di ${p.ramo||'polizza'}${p.targa?' '+p.targa:''}? La prossima scadenza diventa il ${fd(nx)}.`,async()=>{const c=clients.find(x=>x.id===cid0),p=c?.polizze.find(x=>x.id===pid);if(!p)return;const c0=contr(p),nr=nextR(p);const np={...p,scadenza:nr,scadenzaContratto:c0,incassata:false,pagate:[...paidHist(p).filter(x=>x.scad!==p.scadenza),{scad:p.scadenza,data:iso(today())}]};
-    if(!c0||nr>c0){np.decorrenza=c0||p.scadenza;np.scadenzaContratto=addM(c0||p.scadenza,12)}
-    if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?np:x)}))toast(nr>c0?`Contratto rinnovato fino al ${fd(np.scadenzaContratto)}`:`Rata pagata, prossima il ${fd(nr)}`)},'Conferma')}
+  if(t.dataset.ren)return askRinnova(c.id,pid);
 });
 $('#lbc').addEventListener('click',()=>$('#lb').close());
 $('#lb').addEventListener('click',e=>{if(e.target.id==='lb')$('#lb').close()});
@@ -905,12 +922,14 @@ const TIPS=[['#add','Crea un nuovo cliente; puoi inserire subito anche la prima 
  ['#brk','Mostra solo i clienti di un broker, o quelli diretti.'],
  ['#deldemo','Elimina solo i clienti di esempio; quelli inseriti da te restano.'],
  ['#logout','Chiude l’accesso su questo dispositivo. Per rientrare servono email e password.'],
- ['[data-ren]','Segna come pagata la rata attuale e porta la scadenza alla rata successiva. Chiede conferma.'],
+ ['[data-ren]','Segna come incassata la rata attuale e porta la scadenza alla rata successiva (a fine contratto rinnova il contratto). Chiede conferma.'],
+ ['[data-rinc]','Segna come incassata questa rata e porta la scadenza alla rata successiva (a fine contratto rinnova il contratto). Chiede conferma.'],
+ ['[data-unren]','Annulla l’ultimo rinnovo: scadenza, contratto e incasso tornano com’erano.'],
  ['[data-remp],[data-rem]','Prepara il messaggio di promemoria, pronto da mandare con WhatsApp o email.'],
  ['[data-edp]','Correggi i dati di questa polizza.'],['[data-delp]','Elimina questa polizza (chiede conferma).'],
  ['[data-unsent]','Toglie il segno di avvisato da questa rata. Se l’avviso aveva spostato la scadenza, la riporta com’era.'],
  ['[data-relink]','L’ultimo avviso era stato registrato su una rata vecchia: lo sposta sulla rata attuale.'],
- ['[data-incas]','Segna la rata come incassata senza spostare la scadenza. Per passare alla rata successiva usa Rinnova nella scheda.'],
+ ['[data-incas]','Segna la rata come incassata senza spostare la scadenza. Per passare anche alla rata successiva usa “Incassata e rinnova”.'],
  ['[data-mese]','Passa a un altro mese.'],
  ['#addpol','Aggiungi un’altra polizza a questo cliente.'],['#editc','Correggi i dati anagrafici del cliente.'],
  ['.filebtn:has(#docfile2),.filebtn:has(#docfile),.filebtn:has(input[data-pol])','Carica PDF o foto. Dal telefono puoi fotografare il documento cartaceo.'],
