@@ -130,6 +130,10 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .rinfo .linkbtn{font-size:14px;padding:2px 4px}
 .rhist{margin-top:8px;font-size:14px}.rhist summary{cursor:pointer;color:var(--mute);font-weight:600}
 .rhist ul{margin:6px 0 0;padding-left:18px}.rhist li{margin:2px 0}
+.stor summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.stor summary::-webkit-details-marker{display:none}
+.stor summary h2:before{content:'▸ ';color:var(--mute)}.stor[open] summary h2:before{content:'▾ '}
+.slist{list-style:none;margin:14px 0 0;padding:0}.slist>li{border-top:1px solid var(--line);padding:10px 0}
+.slist .sh{font-size:13px;color:var(--mute)}.slist .sh b{color:inherit}.slist ul{margin:4px 0 0;padding-left:18px}.slist ul li{margin:2px 0}
 .rpick{display:grid;gap:6px;padding:12px;border-radius:10px;background:var(--soft);border:1px solid var(--line);margin:0 0 14px}
 .fg textarea.rmsg{min-height:200px;font-size:15px;line-height:1.5}
 .ch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -276,7 +280,8 @@ dialog h2{font-size:26px;margin-bottom:16px}
 <li>Dalla stessa finestra puoi cambiarlo o rimuoverlo.</li></ul></div></details>
 <details><summary>Lavorare in due</summary><div><ul>
 <li>I dati sono online: quello che uno modifica compare da solo anche all'altro.</li>
-<li>Ognuno entra con la sua email; <b>Esci</b> chiude l'accesso su quel dispositivo.</li></ul></div></details>
+<li>Ognuno entra con la sua email; <b>Esci</b> chiude l'accesso su quel dispositivo.</li>
+<li>In fondo alla scheda del cliente, <b>Storico modifiche</b> mostra chi ha cambiato cosa e quando.</li></ul></div></details>
 </div></dialog>
 <button class="festabtn" id="festab" aria-pressed="false" aria-label="Tema natalizio" title="">🎄</button>
 <button class="helpbtn" id="helpb" aria-label="Guida: come funziona" title="">?</button>
@@ -421,7 +426,7 @@ function folder(c){
         <div class="acts" style="margin-top:14px"><button class="btn pri" data-ren="${esc(p.id)}">Rinnova</button>${assets?`<span class="btn filebtn">+ Documento<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" aria-label="Carica documento della polizza"></span><span class="btn filebtn">+ Quietanza<input type="file" multiple accept="image/*,application/pdf" data-pol="${esc(p.id)}" data-cat="Quietanza" aria-label="Carica quietanza della polizza"></span>`:''}<button class="btn" data-remp="${esc(c.id+'|'+p.id)}">Promemoria</button><button class="btn" data-edp="${esc(p.id)}">Modifica</button><button class="btn warn" data-delp="${esc(p.id)}">Elimina</button></div>
       </article>`}).join(''):'<div class="empty">Nessuna polizza. Aggiungila con “+ Polizza”.</div>'}
     </section>
-  </div><div class="wrap">${docsPanel(c)}</div></main>`;
+  </div><div class="wrap">${docsPanel(c)}${sb?storPanel(c):''}</div></main>`;
 }
 
 const CAT=['Polizza firmata','Carta d\'identità','Patente','Codice fiscale','Libretto di circolazione','Quietanza','Attestato di rischio','Denuncia sinistro','Altro'];
@@ -437,6 +442,32 @@ function docsPanel(c){const d=[...(c.documenti||[])].sort((a,b)=>(b.data||'').lo
     <div class="dmeta"><b>${esc(x.cat||'Documento')}</b><span>${esc(x.nome)}</span>${(()=>{const pp=(c.polizze||[]).find(q=>q.id===x.pol);return pp?`<span>Polizza ${esc(pp.ramo)}${pp.targa?' '+esc(pp.targa):''}</span>`:''})()}<span>${fd(x.data)} · ${kb(x.size||0)}</span>
     <div class="row"><a href="${u}" target="_blank" rel="noopener">Apri</a>${assets?`<button data-deld="${esc(x.id)}">Elimina</button>`:''}</div></div></div>`}).join('')}</div>`:'<div class="empty" style="margin-top:16px">Nessun documento caricato.</div>'}
   </section>`}
+/* ---- Storico modifiche (solo online): le righe le scrive il database a ogni salvataggio (tabella clienti_storico, trigger clienti_storico) ---- */
+const SLAB={cognome:'Cognome',nome:'Nome',cf:'Codice fiscale',nascita:'Data di nascita',telefono:'Telefono',email:'Email',indirizzo:'Indirizzo',patente:'Patente',note:'Note',ramo:'Ramo',compagnia:'Compagnia',broker:'Broker',numero:'N. polizza',veicolo:'Veicolo',targa:'Targa',decorrenza:'Decorrenza',scadenza:'Scadenza rata',scadenzaContratto:'Scadenza contratto',frazionamento:'Frazionamento',premio:'Premio',premioAnnuo:'Premio annuo',garanzie:'Garanzie',incassata:'Incasso',nuovoContratto:'Contratto da rifare',promemorie:'Promemoria',pagate:'Pagamenti'};
+let stor={id:null,v:null,rows:null,open:false};
+const sVal=(f,v)=>{if(v==null)return '—';if(typeof v==='boolean')return f==='incassata'?(v?'Incassata':'Da incassare'):(v?'Sì':'No');if(f==='premio'||f==='premioAnnuo')return eur(v);if(/^\d{4}-\d\d-\d\d$/.test(v))return fd(v);const t=String(v);return t.length>80?t.slice(0,80)+'…':t};
+function sCh(x){const f=x.f,l=esc(SLAB[f]||f),arr=Array.isArray(x.a)||Array.isArray(x.b);
+  if(f==='promemoria')return '';/* doppione di promemorie */
+  if(arr){const na=(x.a||[]).length,nb=(x.b||[]).length;if(f==='promemorie')return nb>na?'Registrato un promemoria al cliente':'Tolto un promemoria';if(f==='pagate')return nb>na?'Rata segnata come pagata':'Annullato un pagamento';return l+' aggiornato'}
+  if(x.a&&typeof x.a==='object'||x.b&&typeof x.b==='object')return l+' aggiornato';
+  if(f==='note'||f==='garanzie')return l+' modificate';
+  return `${l}: ${esc(sVal(f,x.a))} → <b>${esc(sVal(f,x.b))}</b>`}
+const sPol=p=>esc([p?.ramo||'Polizza',p?.targa,p?.compagnia].filter(Boolean).join(' · '));
+function sItems(r){if(r.azione==='creato')return ['Cliente creato'];if(r.azione==='eliminato')return ['Cliente eliminato'];
+  return (r.modifiche||[]).flatMap(m=>m.k==='campo'?[sCh(m)]:m.k==='pol+'?['Aggiunta polizza '+sPol(m.p)]:m.k==='pol-'?['Eliminata polizza '+sPol(m.p)]
+    :m.k==='pol'?(m.c||[]).map(sCh).filter(Boolean).map(t=>`<i>${sPol(m.p)}</i> · ${t}`)
+    :m.k==='doc+'?[`Caricato documento ${esc(m.d?.cat||'')}${m.d?.nome?' ('+esc(m.d.nome)+')':''}`]:m.k==='doc-'?[`Eliminato documento ${esc(m.d?.cat||'')}${m.d?.nome?' ('+esc(m.d.nome)+')':''}`]:[]).filter(Boolean)}
+const sWho=r=>r.chi&&r.chi===sbUser?.id?'tu':r.chi_email?esc(r.chi_email.split('@')[0]):'sistema';
+const sWhen=q=>new Date(q).toLocaleString('it-IT',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function storRows(){const r=stor.rows||[];if(!r.length)return '<p class="meta" style="margin-top:12px">Nessuna modifica registrata finora. Lo storico parte dal 16 dicembre 2026.</p>';
+  return `<ul class="slist">${r.map(x=>{const it=sItems(x);return `<li><div class="sh"><b>${sWhen(x.quando)}</b> · ${sWho(x)}</div>${it.length?`<ul>${it.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}</li>`}).join('')}</ul>${r.length>=100?'<p class="meta">Sono mostrate le ultime 100 modifiche.</p>':''}`}
+function storPanel(c){const o=stor.open;return `<section class="panel docs"><details class="stor" id="stor"${o?' open':''}><summary><h2 style="margin:0">Storico modifiche</h2><span class="meta">chi ha cambiato cosa e quando</span></summary><div id="storbody">${o&&stor.id===c.id&&stor.v===c._v&&stor.rows?storRows():'<p class="meta" style="margin-top:12px">Caricamento…</p>'}</div></details></section>`}
+async function loadStor(c){const put=h=>{const b=$('#storbody');if(b&&cur()?.id===c.id)b.innerHTML=h};
+  if(stor.id===c.id&&stor.v===c._v&&stor.rows)return put(storRows());
+  const {data,error}=await sb.from('clienti_storico').select('quando,chi,chi_email,azione,modifiche').eq('cliente_id',c.id).order('quando',{ascending:false}).limit(100);
+  if(error)return put('<p class="meta" style="margin-top:12px">Storico non disponibile: controlla la connessione.</p>');
+  stor={id:c.id,v:c._v,rows:data,open:stor.open};put(storRows())}
+function bindStor(c){const d=$('#stor');if(!d)return;d.addEventListener('toggle',()=>{stor.open=d.open;if(d.open)loadStor(c)});if(d.open)loadStor(c)}
 function setUp(m){upMsg=m;const e=$('#upmsg');if(e)e.textContent=m}
 async function shrink(f){const bm=await createImageBitmap(f);const k=Math.min(1,2200/Math.max(bm.width,bm.height));const cv=document.createElement('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);
   const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(bm,0,0,cv.width,cv.height);
@@ -653,7 +684,7 @@ async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la conne
   editing={kind:'x',fn:async()=>{let i=0;for(const c of out){i++;if(i%10===0)toast(`Importazione ${i} di ${out.length}…`);if(!await save(c,true))break}render();toast(`Importati ${out.length} clienti`)}};
   frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li></ul><p class="meta">I clienti già presenti si riconoscono da ID, codice fiscale o nome e cognome. Documenti e note esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
 function render(){pendingRender=false;if(useSb&&!sbUser){if(sb)loginView();return}
-  if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
+  if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);bindStor(c);ensureUrls(c)}else{upMsg='';list()}}
 /* ridisegna solo se l'utente non sta scrivendo o non ha una finestra aperta */
 function softRender(){const a=document.activeElement;if(document.querySelector('dialog[open]')||a&&a.matches('input,textarea,select')&&a.id!=='q'){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)softRender()},300));
