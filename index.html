@@ -153,6 +153,13 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .itab th{color:var(--mute);font-weight:600;font-size:13px}
 .itab td.n,.itab th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tscroll{overflow-x:auto}
+.s-inc{background:light-dark(#00463c,#8fd06a)}.s-da{background:var(--coral)}.s-prev{background:var(--amber)}
+.slegend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--mute);font-size:13px;margin-bottom:10px}.slegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.schart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;align-items:end;margin-bottom:22px}
+.sbar{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:4px 0;border-radius:8px;color:inherit}.sbar:hover,.sbar.cur{background:var(--soft)}
+.sstack{display:flex;flex-direction:column;justify-content:flex-end;width:min(100%,34px);height:180px;border-bottom:1px solid var(--line)}.sstack i{display:block;width:100%}.sstack i:first-child{border-radius:4px 4px 0 0}
+.sbar b{font-size:14px;font-variant-numeric:tabular-nums}.sbar small{color:var(--mute);font-size:12px}
+.itab tr.stot td{font-weight:600;border-top:2px solid var(--line)}
 .serie{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-6px 0 12px;font-size:14px;color:var(--mute)}
 .logo{display:block;height:64px;max-width:min(320px,70vw);object-fit:contain;background:#fff;border-radius:10px;padding:6px 10px;margin-bottom:14px}
 .logoprev{display:grid;place-items:center;min-height:120px;border:1px dashed var(--line);border-radius:12px;background:#fff;padding:12px;margin-bottom:12px}
@@ -262,7 +269,8 @@ dialog h2{font-size:26px;margin-bottom:16px}
 <details><summary>Rinnova e incassi</summary><div><ul>
 <li><b>Rinnova</b>: la rata attuale è pagata, la scadenza passa alla rata successiva (e il contratto all'anno dopo quando serve). Chiede conferma.</li>
 <li><b>Segna incassata</b>: la rata risulta incassata ma la scadenza resta quella.</li>
-<li><b>Incassi del mese</b>: totale, incassato e da incassare del mese, divisi per compagnia e per broker, con gli arretrati. Con le frecce vedi i mesi prima e dopo; le rate future sono "previste".</li></ul>
+<li><b>Incassi del mese</b>: totale, incassato e da incassare del mese, divisi per compagnia e per broker, con gli arretrati. Con le frecce vedi i mesi prima e dopo; le rate future sono "previste".</li>
+<li><b>Statistiche</b>: l'anno intero mese per mese (scadenze, incassato, da incassare, previsto) e la divisione per compagnia. Puoi filtrare una sola compagnia e toccare un mese per aprirne gli incassi.</li></ul>
 <button class="btn go" data-go="incassi">Portami agli incassi</button></div></details>
 <details><summary>Documenti e scansioni</summary><div><ul>
 <li>Nella scheda del cliente: <b>+ Carica documento</b>, oppure trascina i file nel riquadro Documenti.</li>
@@ -339,7 +347,7 @@ function list(){
     <div class="search"><input id="q" type="search" placeholder="Cerca per nome, cognome o targa" value="${esc(query)}" autocomplete="off" aria-label="Cerca per nome o targa"><button class="btn pri" id="add">+ Nuovo cliente</button></div>
   </div></header>
   <main class="band"><div class="wrap">
-    <div class="tools"><button class="btn" id="golog">Logo agenzia</button><button class="btn" id="goinc">Incassi del mese</button><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
+    <div class="tools"><button class="btn" id="golog">Logo agenzia</button><button class="btn" id="goinc">Incassi del mese</button><button class="btn" id="gostat">Statistiche</button><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
     ${query?'':oggiPanel()}
     <div class="filters">${F.map(([k,l])=>`<button class="pill ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')}<select id="brk" class="brk ${broker?'on':''}" aria-label="Filtra per broker"><option value="">Tutti i broker</option>${bl.map(b=>`<option value="${esc(b)}" ${b===broker?'selected':''}>${esc(b)}</option>`).join('')}<option value="-" ${broker==='-'?'selected':''}>Senza broker (diretto)</option></select><span class="count">${shown.length} ${shown.length===1?'cliente':'clienti'}, ordinati per scadenza</span></div>
     ${shown.length?`<div class="grid">${shown.map(card).join('')}</div>`:`<div class="empty">${clients.length?'Nessun cliente corrisponde alla ricerca.':(loaded?'Archivio vuoto: aggiungi il primo cliente con “+ Nuovo cliente”.':'Caricamento…')}</div>`}
@@ -520,6 +528,32 @@ function incassi(){const rows=rateMese(incM),sum=f=>r2(rows.filter(f).reduce((s,
     <p class="note">"Prevista" è una rata futura calcolata dal frazionamento. Le rate già pagate compaiono come incassate se sono state segnate con "Rinnova" o con il promemoria.</p>
   </div></main>`}
 
+/* ---- statistiche: incassi e scadenze dell'anno, per mese e per compagnia ---- */
+let statY=today().getFullYear(),statC='';
+const compOf=p=>(p.compagnia||'').trim().toUpperCase()||'—';
+function stats(){const mesi=Array.from({length:12},(_,i)=>`${statY}-${String(i+1).padStart(2,'0')}`);
+  const rm=mesi.map(m=>({m,rows:rateMese(m)}));const comps=[...new Set(rm.flatMap(x=>x.rows.map(r=>compOf(r.p))))].sort((a,b)=>a.localeCompare(b));if(statC&&!comps.includes(statC))statC='';
+  const ok=r=>!statC||compOf(r.p)===statC,s=(rows,f)=>r2(rows.filter(f).reduce((t,r)=>t+r.imp,0));
+  const mm=rm.map(({m,rows})=>{const rr=rows.filter(ok);return {m,n:rr.length,inc:s(rr,r=>r.st==='inc'),da:s(rr,r=>r.st==='da'),prev:s(rr,r=>r.st==='prev')}});
+  const all=rm.flatMap(x=>x.rows).filter(ok),T=k=>r2(mm.reduce((t,x)=>t+x[k],0)),tot=r2(T('inc')+T('da')+T('prev')),max=Math.max(1,...mm.map(x=>x.inc+x.da+x.prev)),cur=iso(today()).slice(0,7);
+  const g=new Map();for(const r of all){const k=compOf(r.p),v=g.get(k)||{n:0,t:0,i:0,d:0};v.n++;v.t+=r.imp;if(r.st==='inc')v.i+=r.imp;else if(r.st==='da')v.d+=r.imp;g.set(k,v)}
+  const gc=[...g].sort((a,b)=>b[1].t-a[1].t),pc=n=>tot?Math.round(n/tot*100)+'%':'—',mn=m=>pd(m+'-01').toLocaleDateString('it-IT',{month:'short'});
+  const bar=x=>{const h=v=>(v/max*100).toFixed(1)+'%';return `<button class="sbar${x.m===cur?' cur':''}" data-smese="${x.m}" title="${esc(mName(x.m))}: ${x.n} ${x.n===1?'scadenza':'scadenze'}, ${eur(x.inc+x.da+x.prev)}"><span class="sstack">${x.prev?`<i class="s-prev" style="height:${h(x.prev)}"></i>`:''}${x.da?`<i class="s-da" style="height:${h(x.da)}"></i>`:''}${x.inc?`<i class="s-inc" style="height:${h(x.inc)}"></i>`:''}</span><b>${x.n}</b><small>${mn(x.m)}</small></button>`};
+  $('#app').innerHTML=`<header class="top band"><div class="wrap"><button class="back" id="back">← Tutti i clienti</button>
+    <div class="fhead"><div><h1>Statistiche ${statY}</h1><p class="sub">Incassi e scadenze dell'anno, mese per mese e per compagnia</p></div>
+    <div class="acts"><button class="btn" data-sanno="-1">← ${statY-1}</button>${statY!==today().getFullYear()?'<button class="btn" data-sanno="0">Anno corrente</button>':''}<button class="btn" data-sanno="1">${statY+1} →</button></div></div></div></header>
+  <main class="band"><div class="wrap">
+    <div class="filters"><select id="scomp" class="brk ${statC?'on':''}" aria-label="Filtra per compagnia"><option value="">Tutte le compagnie</option>${comps.map(c=>`<option value="${esc(c)}" ${c===statC?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+    <div class="kpi"><div><span>Totale rate dell'anno</span><b class="money">${eur(tot)}</b><span>${all.length} ${all.length===1?'scadenza':'scadenze'}</span></div><div><span>Incassato</span><b class="money">${eur(T('inc'))}</b><span>${pc(T('inc'))} del totale</span></div><div><span>Da incassare</span><b class="money">${eur(T('da'))}</b><span>rate attuali non ancora incassate</span></div><div><span>Previsto</span><b class="money">${eur(T('prev'))}</b><span>rate future dal frazionamento</span></div></div>
+    <h2 style="font-size:20px;margin:0 0 8px">Mese per mese</h2>
+    <div class="slegend"><span><i class="s-inc"></i>Incassato</span><span><i class="s-da"></i>Da incassare</span><span><i class="s-prev"></i>Previsto</span><span>Il numero sotto la barra è quante scadenze ci sono nel mese. Tocca un mese per vederne le rate.</span></div>
+    <div class="schart">${mm.map(bar).join('')}</div>
+    <div class="tscroll"><table class="itab"><thead><tr><th>Mese</th><th class="n">Scadenze</th><th class="n">Totale</th><th class="n">Incassato</th><th class="n">Da incassare</th><th class="n">Previsto</th></tr></thead><tbody>${mm.map(x=>`<tr><td>${esc(mName(x.m))}</td><td class="n">${x.n}</td><td class="n">${eur(x.inc+x.da+x.prev)}</td><td class="n">${eur(x.inc)}</td><td class="n">${eur(x.da)}</td><td class="n">${eur(x.prev)}</td></tr>`).join('')}<tr class="stot"><td>Totale</td><td class="n">${all.length}</td><td class="n">${eur(tot)}</td><td class="n">${eur(T('inc'))}</td><td class="n">${eur(T('da'))}</td><td class="n">${eur(T('prev'))}</td></tr></tbody></table></div>
+    ${statC?'':`<h2 style="font-size:20px;margin:0 0 8px">Per compagnia</h2>${gc.length?`<div class="tscroll"><table class="itab"><thead><tr><th>Compagnia</th><th class="n">Scadenze</th><th class="n">Totale</th><th class="n">Quota</th><th class="n">Incassato</th><th class="n">Da incassare</th><th class="n">Previsto</th></tr></thead><tbody>${gc.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="n">${v.n}</td><td class="n">${eur(v.t)}</td><td class="n">${pc(v.t)}</td><td class="n">${eur(v.i)}</td><td class="n">${eur(v.d)}</td><td class="n">${eur(v.t-v.i-v.d)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nessuna rata in questo anno.</div>'}`}
+    <p class="note">Le rate dei mesi passati contano solo se sono state segnate come pagate con "Rinnova" o con il promemoria; le rate future sono "previste" in base al frazionamento. Polizze senza data di scadenza non compaiono.</p>
+  </div></main>`;
+  $('#scomp').addEventListener('change',e=>{statC=e.target.value;stats()})}
+
 /* ---- promemoria in serie ---- */
 let serie=null,premOn=false;
 function startSerie(){const rows=remRows(remWin||30).filter(r=>!r.sent);if(!rows.length){toast('Nessun cliente da avvisare');return}serie={keys:rows.map(r=>rkey(r.c,r.p)),i:0,fatti:0};nextSerie()}
@@ -653,7 +687,7 @@ async function importXlsx(file){try{await loadXlsx()}catch{toast('Serve la conne
   editing={kind:'x',fn:async()=>{let i=0;for(const c of out){i++;if(i%10===0)toast(`Importazione ${i} di ${out.length}…`);if(!await save(c,true))break}render();toast(`Importati ${out.length} clienti`)}};
   frm.innerHTML=`<h2>Importa da Excel</h2><p>Nel file <b>${esc(file.name)}</b> ho trovato:</p><ul><li>${nc===1?'1 cliente nuovo':nc+' clienti nuovi'} e ${uc===1?'1 già presente':uc+' già presenti'} da aggiornare</li><li>${np===1?'1 polizza nuova':np+' polizze nuove'} e ${up} da aggiornare</li></ul><p class="meta">I clienti già presenti si riconoscono da ID, codice fiscale o nome e cognome. Documenti e note esistenti non vengono toccati.</p><div class="dact"><button class="btn" type="button" data-close>Annulla</button><button class="btn pri" value="ok">Importa</button></div>`;dlg.showModal()}
 function render(){pendingRender=false;if(useSb&&!sbUser){if(sb)loginView();return}
-  if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
+  if(location.hash==='#promemoria'){upMsg='';reminders();return}if(location.hash==='#incassi'){upMsg='';incassi();return}if(location.hash==='#statistiche'){upMsg='';stats();return}const id=location.hash.startsWith('#c-')?decodeURIComponent(location.hash.slice(3)):null;const c=id&&clients.find(x=>x.id===id);if(c){folder(c);bindDocs(c);ensureUrls(c)}else{upMsg='';list()}}
 /* ridisegna solo se l'utente non sta scrivendo o non ha una finestra aperta */
 function softRender(){const a=document.activeElement;if(document.querySelector('dialog[open]')||a&&a.matches('input,textarea,select')&&a.id!=='q'){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender)softRender()},300));
@@ -772,6 +806,9 @@ document.addEventListener('click',async e=>{
   if(t.id==='gorem'||t.id==='gorem2'){location.hash='promemoria';return}
   if(t.id==='serie'||t.id==='serie2'){if(t.id==='serie2')remWin=30;startSerie();return}
   if(t.id==='goinc'){location.hash='incassi';return}
+  if(t.id==='gostat'){location.hash='statistiche';return}
+  if(t.dataset.sanno){statY=t.dataset.sanno==='0'?today().getFullYear():statY+(+t.dataset.sanno);stats();return}
+  if(t.dataset.smese){incM=t.dataset.smese;location.hash='incassi';return}
   if(t.id==='golog'){logoForm();return}
   if(t.dataset.mese){incM=t.dataset.mese==='0'?iso(today()).slice(0,7):mAdd(incM,+t.dataset.mese);incassi();return}
   if(t.dataset.incas){const[cid,pid]=t.dataset.incas.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,incassata:true}:x)},true)){incassi();toast('Rata segnata come incassata')}return}
@@ -900,6 +937,7 @@ const TIPS=[['#add','Crea un nuovo cliente; puoi inserire subito anche la prima 
  ['#serie,#serie2','Apre i messaggi dei clienti da avvisare uno dopo l’altro: invii su WhatsApp, segni come avvisato e passi al prossimo.'],
  ['#golog','Carica il logo dell’agenzia: compare in alto in ogni pagina, per tutti.'],
  ['#goinc','Quanto c’è da incassare nel mese: incassato, da incassare e arretrati, per compagnia e per broker.'],
+ ['#gostat','Incassi e scadenze di tutto l’anno, mese per mese e per compagnia.'],
  ['#xexp','Scarica un file Excel con clienti, polizze e documenti. Utile come copia di sicurezza.'],
  ['.filebtn:has(#ximp)','Carica clienti e polizze da un file Excel. Prima di importare vedi un riepilogo.'],
  ['#brk','Mostra solo i clienti di un broker, o quelli diretti.'],
