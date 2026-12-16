@@ -156,6 +156,7 @@ dialog h2{font-size:26px;margin-bottom:16px}
 .serie{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-6px 0 12px;font-size:14px;color:var(--mute)}
 .logo{display:block;height:64px;max-width:min(320px,70vw);object-fit:contain;background:#fff;border-radius:10px;padding:6px 10px;margin-bottom:14px}
 .logoprev{display:grid;place-items:center;min-height:120px;border:1px dashed var(--line);border-radius:12px;background:#fff;padding:12px;margin-bottom:12px}
+.bklist{list-style:none;margin:0 0 12px;padding:0;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px}.bklist li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}.bklist li:last-child{border-bottom:0}.bklist .acts .btn{padding:4px 10px}
 .logoprev img{max-height:120px;max-width:100%;object-fit:contain}
 .helpbtn{position:fixed;right:18px;bottom:18px;z-index:20;width:52px;height:52px;border-radius:50%;border:0;background:var(--green);color:#fff;font:700 24px "Inter Tight",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .helpbtn:hover{background:#0b5a4d}
@@ -271,6 +272,10 @@ dialog h2{font-size:26px;margin-bottom:16px}
 <details><summary>Excel</summary><div><ul>
 <li><b>Esporta Excel</b> scarica clienti, polizze e documenti: tienilo come copia di sicurezza.</li>
 <li><b>Importa Excel</b> legge un file con almeno Cognome e Nome; i clienti già presenti si riconoscono e vengono aggiornati. Prima di importare vedi un riepilogo.</li></ul></div></details>
+<details><summary>Backup</summary><div><ul>
+<li>Ogni venerdì alle 18 viene fatta da sola una copia di clienti, polizze, note e impostazioni. La copia arriva anche su Telegram dal bot del report, insieme a uno ZIP con tutti i documenti.</li>
+<li>Il pulsante <b>Backup</b> mostra le copie degli ultimi 6 mesi: puoi scaricarle o ripristinarle. <b>Ripristina da file</b> usa il file .json arrivato su Telegram.</li>
+<li>Prima di ogni ripristino viene salvata una copia dello stato attuale, così il ripristino si può annullare.</li></ul></div></details>
 <details><summary>Logo dell'agenzia</summary><div><ul>
 <li><b>Logo agenzia</b> (sopra la lista dei clienti) carica il logo: compare in alto in ogni pagina e come icona della scheda del browser, per tutti gli utenti.</li>
 <li>Dalla stessa finestra puoi cambiarlo o rimuoverlo.</li></ul></div></details>
@@ -339,7 +344,7 @@ function list(){
     <div class="search"><input id="q" type="search" placeholder="Cerca per nome, cognome o targa" value="${esc(query)}" autocomplete="off" aria-label="Cerca per nome o targa"><button class="btn pri" id="add">+ Nuovo cliente</button></div>
   </div></header>
   <main class="band"><div class="wrap">
-    <div class="tools"><button class="btn" id="golog">Logo agenzia</button><button class="btn" id="goinc">Incassi del mese</button><button class="btn" id="xexp">Esporta Excel</button><span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
+    <div class="tools"><button class="btn" id="golog">Logo agenzia</button><button class="btn" id="goinc">Incassi del mese</button><button class="btn" id="xexp">Esporta Excel</button>${sb?'<button class="btn" id="gobak">Backup</button>':''}<span class="btn filebtn">Importa Excel<input id="ximp" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Importa da Excel"></span>${clients.some(c=>String(c.id).startsWith('demo'))?'<button class="btn warn" id="deldemo">Elimina clienti di esempio</button>':''}${sbUser?'<button class="btn" id="logout">Esci</button>':''}</div>
     ${query?'':oggiPanel()}
     <div class="filters">${F.map(([k,l])=>`<button class="pill ${filter===k?'on':''}" data-f="${k}">${l}</button>`).join('')}<select id="brk" class="brk ${broker?'on':''}" aria-label="Filtra per broker"><option value="">Tutti i broker</option>${bl.map(b=>`<option value="${esc(b)}" ${b===broker?'selected':''}>${esc(b)}</option>`).join('')}<option value="-" ${broker==='-'?'selected':''}>Senza broker (diretto)</option></select><span class="count">${shown.length} ${shown.length===1?'cliente':'clienti'}, ordinati per scadenza</span></div>
     ${shown.length?`<div class="grid">${shown.map(card).join('')}</div>`:`<div class="empty">${clients.length?'Nessun cliente corrisponde alla ricerca.':(loaded?'Archivio vuoto: aggiungi il primo cliente con “+ Nuovo cliente”.':'Caricamento…')}</div>`}
@@ -581,6 +586,37 @@ function logoForm(){editing={kind:'x',fn:()=>{}};
     const prev=logo;logo=u;if(await saveLogo()){toast('Logo salvato');logoForm()}else{logo=prev;showLogo();$('#err').textContent='Salvataggio non riuscito: controlla la connessione.'}});
   $('#lgdel')?.addEventListener('click',async()=>{const prev=logo;logo='';if(await saveLogo()){toast('Logo rimosso');logoForm()}else{logo=prev;showLogo();$('#err').textContent='Salvataggio non riuscito.'}});
   if(!dlg.open)dlg.showModal()}
+/* ---- backup (solo online): copie in privato.backup, fatte ogni venerdì da pg_cron e prima di ogni ripristino ---- */
+const BKM={'settimanale':'Automatico','manuale':'Fatto a mano','prima del ripristino':'Prima di un ripristino'};
+const fdt=v=>new Date(v).toLocaleString('it-IT',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+async function saveFile(name,blob){if(dl){try{await dl.save({filename:name,data:blob});return true}catch(e){return false}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return true}
+async function bkDownload(id){const {data,error}=await sb.rpc('backup_scarica',{p_id:id??null});if(error||!data){toast('Download non riuscito');return}
+  const d=String(data.creato||new Date().toISOString()).slice(0,10);
+  if(await saveFile(`backup-scadenziario-${d}.json`,new Blob([JSON.stringify(data)],{type:'application/json'})))toast('Backup scaricato')}
+async function sbReload(){const [rows,imp]=await Promise.all([sbAll(),sb.from('impostazioni').select('chiave,valore').in('chiave',['firma','logo'])]);
+  clients=rows.map(r=>{const v=tsn(r.aggiornato);keepBase(r.id,v,r.dati);return {...r.dati,id:r.id,_v:v}});const kv=Object.fromEntries((imp?.data||[]).map(x=>[x.chiave,x.valore]));firma=String(kv.firma||'');logo=typeof kv.logo==='string'?kv.logo:'';showLogo()}
+function bkRestore(arg,label,n){if(dlg.open)dlg.close();
+  ask(`Ripristinare ${label}? Lo scadenziario tornerà com'era in quel momento${n!=null?` (${n} ${n===1?'cliente':'clienti'})`:''}: le modifiche fatte dopo e i clienti aggiunti dopo spariranno, per tutti e due gli utenti. Prima del ripristino viene salvata una copia dello stato attuale, così puoi tornare indietro.`,async()=>{
+    toast('Ripristino in corso…');const {data,error}=await sb.rpc('backup_ripristina',arg);
+    if(error){toast(/valido|contiene/.test(error.message||'')?error.message:'Ripristino non riuscito');return}
+    try{await sbReload()}catch{}location.hash='';render();toast(`Ripristinati ${data?.clienti??''} clienti`)},'Ripristina')}
+async function backupForm(){editing={kind:'x',fn:()=>{}};
+  frm.innerHTML=`<h2>Backup</h2><p class="meta" style="margin:-6px 0 12px">Ogni venerdì alle 18 viene salvata da sola una copia di clienti, polizze, note e impostazioni, e arriva anche su Telegram con lo ZIP dei documenti. Si tengono le copie degli ultimi 6 mesi.</p>
+  <div id="bkl"><p class="meta">Caricamento delle copie…</p></div>
+  <div class="acts"><button class="btn pri" type="button" id="bknow">Scarica copia di adesso</button><span class="btn filebtn">Ripristina da file<input id="bkf" type="file" accept=".json,application/json" aria-label="Scegli il file di backup"></span></div>
+  <div class="err" id="err"></div><div class="dact"><button class="btn" type="button" data-close>Chiudi</button></div>`;
+  if(!dlg.open)dlg.showModal();
+  $('#bknow').addEventListener('click',()=>bkDownload(null));
+  $('#bkf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let d;
+    try{d=JSON.parse(await f.text())}catch{$('#err').textContent='Il file non è un backup valido (serve il file .json).';return}
+    if(!Array.isArray(d?.clienti)||!d.clienti.length||!d.clienti.every(x=>x&&typeof x.id==='string'&&x.dati&&typeof x.dati==='object')){$('#err').textContent='Il file non è un backup dello scadenziario.';return}
+    bkRestore({p_dati:d},`il backup "${f.name}"${d.creato?' del '+fdt(d.creato):''}`,d.clienti.length)});
+  const {data,error}=await sb.rpc('backup_elenco');const box=$('#bkl');if(!box)return;
+  if(error){box.innerHTML='<p class="meta">Non riesco a leggere l’elenco delle copie.</p>';return}
+  box.innerHTML=data?.length?`<ul class="bklist">${data.map(b=>`<li><span><b>${esc(fdt(b.creato))}</b><br><span class="meta">${esc(BKM[b.motivo]||b.motivo)} · ${b.clienti} ${b.clienti===1?'cliente':'clienti'}</span></span><span class="acts"><button class="btn" type="button" data-bkd="${b.id}">Scarica</button><button class="btn" type="button" data-bkr="${b.id}" data-bkn="${b.clienti}" data-bkt="${esc(fdt(b.creato))}">Ripristina</button></span></li>`).join('')}</ul>`:'<p class="meta">Ancora nessuna copia automatica: la prima arriva venerdì.</p>';
+  box.querySelectorAll('[data-bkd]').forEach(b=>b.addEventListener('click',()=>bkDownload(+b.dataset.bkd)));
+  box.querySelectorAll('[data-bkr]').forEach(b=>b.addEventListener('click',()=>bkRestore({p_id:+b.dataset.bkr},'la copia del '+b.dataset.bkt,+b.dataset.bkn)))}
 async function saveFirma(){if(sb){const {error}=await sb.from('impostazioni').upsert({chiave:'firma',valore:firma});if(error)toast('Firma non salvata')}else if(db){try{await db.doc('impostazioni/agenzia').set({firma,logo})}catch{}}else if(idb){try{await idbOp('kv','readwrite',st=>st.put(firma,'firma'))}catch{}}}
 /* val = {data,scad,canale} aggiunge un avviso allo storico; val = null annulla quelli della rata attuale */
 async function markSent(key,val){const[cid,pid]=key.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;
@@ -773,6 +809,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='serie'||t.id==='serie2'){if(t.id==='serie2')remWin=30;startSerie();return}
   if(t.id==='goinc'){location.hash='incassi';return}
   if(t.id==='golog'){logoForm();return}
+  if(t.id==='gobak'){backupForm();return}
   if(t.dataset.mese){incM=t.dataset.mese==='0'?iso(today()).slice(0,7):mAdd(incM,+t.dataset.mese);incassi();return}
   if(t.dataset.incas){const[cid,pid]=t.dataset.incas.split('|');const c=clients.find(x=>x.id===cid);if(!c)return;if(await save({...c,polizze:c.polizze.map(x=>x.id===pid?{...x,incassata:true}:x)},true)){incassi();toast('Rata segnata come incassata')}return}
   if(t.dataset.win){remWin=+t.dataset.win;reminders();return}
@@ -900,6 +937,7 @@ const TIPS=[['#add','Crea un nuovo cliente; puoi inserire subito anche la prima 
  ['#serie,#serie2','Apre i messaggi dei clienti da avvisare uno dopo l’altro: invii su WhatsApp, segni come avvisato e passi al prossimo.'],
  ['#golog','Carica il logo dell’agenzia: compare in alto in ogni pagina, per tutti.'],
  ['#goinc','Quanto c’è da incassare nel mese: incassato, da incassare e arretrati, per compagnia e per broker.'],
+ ['#gobak','Copie di sicurezza automatiche (ogni venerdì) e ripristino dei dati.'],
  ['#xexp','Scarica un file Excel con clienti, polizze e documenti. Utile come copia di sicurezza.'],
  ['.filebtn:has(#ximp)','Carica clienti e polizze da un file Excel. Prima di importare vedi un riepilogo.'],
  ['#brk','Mostra solo i clienti di un broker, o quelli diretti.'],
