@@ -3,3 +3,6 @@
 !.gitignore
 !index.html
 !README.md
+!manifest.webmanifest
+!icone/
+!icone/**
