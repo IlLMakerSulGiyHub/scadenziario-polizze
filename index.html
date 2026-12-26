@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scadenziario polizze</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icone/icona.svg">
+<link rel="apple-touch-icon" href="icone/icona-apple-180.png">
+<meta name="theme-color" content="#00463c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <style>
@@ -570,7 +574,7 @@ async function saveLogo(){let ok=true;if(sb){const {error}=await sb.from('impost
 async function readLogo(f){const bm=await createImageBitmap(f);const k=Math.min(1,600/bm.width,200/bm.height);const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(bm.width*k));cv.height=Math.max(1,Math.round(bm.height*k));cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);
   let u=cv.toDataURL('image/png');if(u.length>350000){const g=cv.getContext('2d');g.globalCompositeOperation='destination-over';g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);u=cv.toDataURL('image/jpeg',.9)}return u}
 function showLogo(){document.querySelectorAll('#app .top .wrap').forEach(w=>{const i=w.querySelector(':scope>img.logo');if(!logo){i?.remove();return}if(i){if(i.src!==logo)i.src=logo;return}const n=document.createElement('img');n.className='logo';n.alt='Logo agenzia';n.src=logo;w.prepend(n)});
-  let fi=document.querySelector('link[rel=icon]');if(logo){if(!fi){fi=document.createElement('link');fi.rel='icon';document.head.appendChild(fi)}fi.href=logo}else fi?.remove()}
+  const fi=document.querySelector('link[rel=icon]');if(fi){if(logo){fi.removeAttribute('type');fi.href=logo}else{fi.type='image/svg+xml';fi.href='icone/icona.svg'}}}
 new MutationObserver(()=>{if(logo)showLogo()}).observe($('#app'),{childList:true});
 function logoForm(){editing={kind:'x',fn:()=>{}};
   frm.innerHTML=`<h2>Logo dell'agenzia</h2><p class="meta" style="margin:-6px 0 12px">Compare in alto in ogni pagina, per tutti gli utenti. Va bene un'immagine PNG o JPG; viene rimpicciolita da sola.</p>
